@@ -1,0 +1,17 @@
+﻿display_name: Creative Studio
+short_description: Professional creative production for presentations, documents, PDFs, spreadsheets
+default_prompt: "I want to create a professional [presentation|document|PDF|spreadsheet] about [topic] for [audience]."
+policy:
+  allow_implicit_invocation: true
+dependencies:
+  - python-pptx
+  - python-docx
+  - reportlab
+  - fpdf2
+  - weasyprint
+  - openpyxl
+  - xlsxwriter
+  - Pillow
+  - fonttools
+  - PyMuPDF
+  - colorsys
