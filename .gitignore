@@ -1,0 +1,4 @@
+.env
+renders/
+node_modules/
+archive/
