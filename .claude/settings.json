@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python scripts/new_project.py:*)",
+      "Read(./**)",
+      "Edit(./projects/**)",
+      "Write(./projects/**)",
+      "Edit(./knowledge/**)",
+      "Write(./knowledge/**)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(../**)",
+      "Edit(./archive/**)",
+      "Write(./archive/**)"
+    ]
+  }
+}
