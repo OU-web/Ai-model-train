@@ -4,17 +4,23 @@
       "Bash(python scripts/new_project.py:*)",
       "Read(./**)",
       "Edit(./projects/**)",
-      "Write(./projects/**)",
       "Edit(./knowledge/**)",
-      "Write(./knowledge/**)"
+      "Bash(pio run:*)",
+      "Bash(pio check:*)",
+      "Bash(pio test:*)",
+      "Bash(pio device list:*)",
+      "Bash(python scripts/serial_log.py:*)"
     ],
     "deny": [
-      "Bash(cat *.env*)", "Bash(type *.env*)", "Bash(Get-Content *.env*)", "Bash(printenv:*)", "Bash(env:*)",
       "Read(./.env)",
       "Read(./.env.*)",
       "Read(../**)",
       "Edit(./archive/**)",
-      "Write(./archive/**)"
+      "Bash(cat *.env*)",
+      "Bash(type *.env*)",
+      "Bash(Get-Content *.env*)",
+      "Bash(printenv:*)",
+      "Bash(env:*)"
     ]
   }
 }
