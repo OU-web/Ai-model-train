@@ -25,14 +25,19 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import BACKEND_HOST, BACKEND_PORT
-from app.routes import coding_agent, health, jarvis, ollama, projects, settings
+from app.routes import (
+    agent,
+    health,
+    jarvis,
+    ollama,
+    projects,
+    session,
+    settings,
+)
 from app.security import APIAuthMiddleware
 
 logger = logging.getLogger(__name__)
 
-# The token is generated at import time and exposed so the UI can read it from
-# the health endpoint (it is never written to disk or logged).
-from app.security import API_TOKEN  # noqa: E402
 
 # ------------------------------------------------------------------
 # Lifecycle
@@ -64,30 +69,31 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# CORS – allow the Vite dev server on localhost.
+# CORS – exact frontend origins only, no credentials (the token is sent in a
+# header, not a cookie, so credentialed CORS is unnecessary).
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
-        "http://localhost:3000",
         "http://localhost:5173",
-        "http://127.0.0.1:3000",
         "http://127.0.0.1:5173",
     ],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Every /api request must present the startup token and an allowed Origin.
+# Every /api request must present an allowed Host and Origin; all but the two
+# token-issuing paths must also carry the startup token.
 app.add_middleware(APIAuthMiddleware)
 
 # Routers
 app.include_router(health.router)
 app.include_router(ollama.router)
 app.include_router(jarvis.router)
-app.include_router(coding_agent.router)
+app.include_router(agent.router)
 app.include_router(settings.router)
 app.include_router(projects.router)
+app.include_router(session.router)
 
 
 # ------------------------------------------------------------------

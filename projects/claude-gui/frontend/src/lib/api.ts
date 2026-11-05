@@ -8,7 +8,9 @@ let _tokenPromise: Promise<string | null> | null = null;
 
 async function _fetchToken(): Promise<string | null> {
   try {
-    const resp = await fetch("/api/v1/health", { cache: "no-store" });
+    // /session is the only place the token is issued; /health stays public
+    // and returns status only.
+    const resp = await fetch("/api/v1/session", { cache: "no-store" });
     if (!resp.ok) return null;
     const body = await resp.json();
     return typeof body.api_token === "string" ? body.api_token : null;

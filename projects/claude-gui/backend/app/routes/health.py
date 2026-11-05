@@ -7,7 +7,6 @@ from fastapi import APIRouter
 
 from app.models.schemas import SystemMetrics
 from app.services import metrics as metrics_service
-from app.security import API_TOKEN
 
 logger = logging.getLogger(__name__)
 
@@ -16,13 +15,15 @@ router = APIRouter(prefix="/api/v1", tags=["health"])
 
 @router.get("/health")
 async def health():
-    """Liveness probe.  Public on purpose: the browser fetches this first to
-    learn the startup token before it can call any other API route."""
+    """Liveness probe.  Returns status only -- never the API token.
+
+    The token is issued separately by ``/session`` so a public liveness check
+    can never leak it.
+    """
     return {
         "status": "ok",
         "service": "claude-gui-backend",
         "jarvis": "available",
-        "api_token": API_TOKEN,
     }
 
 

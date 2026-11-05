@@ -4,6 +4,16 @@ from app.main import app
 
 client = TestClient(app)
 
+ORIGIN = "http://localhost:5173"
+HOST = "localhost:5173"
+
+
+def _auth(extra=None):
+    headers = {"Origin": ORIGIN, "Host": HOST}
+    if extra:
+        headers.update(extra)
+    return headers
+
 
 def test_health():
     response = client.get("/api/v1/health")
@@ -15,7 +25,11 @@ def test_no_cloud_imports():
     """Jarvis (J0) modules must never import a cloud provider or the coding
     agent SDK.  We parse the AST of each module and inspect only its real
     import statements, so a forbidden name mentioned in a docstring or string
-    does not trigger a false positive."""
+    does not trigger a false positive.
+
+    Forbidden modules are matched by prefix, so ``from claude_agent_sdk.types
+    import X`` and ``from app.agent.runner import Y`` are both caught.
+    """
     import ast
     import pathlib
 
@@ -26,13 +40,13 @@ def test_no_cloud_imports():
         pathlib.Path("app/services/ollama_client.py"),
     ]
 
-    forbidden = {
-        "claude_agent_sdk": "coding agent SDK",
-        "anthropic": "cloud provider",
-        "openai": "cloud provider",
-        "free_llm_api": "cloud fallback",
-        "app.agent": "coding agent package",
-    }
+    forbidden = [
+        "claude_agent_sdk",
+        "anthropic",
+        "openai",
+        "free_llm_api",
+        "app.agent",
+    ]
 
     for path in modules:
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
@@ -44,8 +58,11 @@ def test_no_cloud_imports():
             elif isinstance(node, ast.ImportFrom):
                 if node.module:
                     imported.add(node.module)
-        for name, label in forbidden.items():
-            assert name not in imported, f"{path.name} imports {label} ({name})"
+        for name in forbidden:
+            for actual in imported:
+                assert not (
+                    actual == name or actual.startswith(name + ".")
+                ), f"{path.name} imports forbidden module {actual!r}"
 
         # No gateway URL / port may be hardcoded in the source.
         text = path.read_text(encoding="utf-8").lower()
@@ -89,7 +106,7 @@ def test_ollama_status_unreachable(monkeypatch):
     monkeypatch.setattr(oc, "ollama_client", _BoomClient("connection refused"))
     response = client.get(
         "/api/v1/ollama/status",
-        headers={"Origin": "http://localhost:5173", "X-API-TOKEN": API_TOKEN},
+        headers={"Origin": "http://localhost:5173", "Host": HOST, "X-API-TOKEN": API_TOKEN},
     )
     assert response.status_code == 200
     body = response.json()
@@ -106,40 +123,33 @@ def test_jarvis_chat_unreachable(monkeypatch):
     response = client.post(
         "/api/v1/jarvis/chat",
         json={"message": "hello"},
-        headers={"Origin": "http://localhost:5173", "X-API-TOKEN": API_TOKEN},
+        headers={"Origin": "http://localhost:5173", "Host": HOST, "X-API-TOKEN": API_TOKEN},
     )
     assert response.status_code == 503
     assert "unavailable" in response.json()["detail"].lower()
 
 
-def test_settings_masked_secrets():
-    """Settings route must never expose unmasked secrets."""
-    from app.security import API_TOKEN
-
-    response = client.get(
-        "/api/v1/settings",
-        headers={"Origin": "http://localhost:5173", "X-API-TOKEN": API_TOKEN},
-    )
+def test_settings_masked_secrets(monkeypatch):
+    """Settings route must never expose unmasked secrets, even when a secret
+    is present in the process environment."""
+    monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "freellmapi-TESTSECRET123")
+    response = client.get("/api/v1/settings", headers=_auth())
     assert response.status_code == 200
     text = response.text.lower()
     assert "api_token" not in text
     assert "secret" not in text
     assert "password" not in text
+    assert "testsecret123" not in text
 
 
 def test_metrics_no_gpu(monkeypatch):
     """Metrics route must run cleanly even when pynvml / psutil are absent or fail."""
-    from app.security import API_TOKEN
     from app.services import metrics as m
 
-    # Force pynvml to report no GPU
     monkeypatch.setattr(m, "_pynvml", False)
     monkeypatch.setattr(m, "_load_pynvml", lambda: None)
 
-    response = client.get(
-        "/api/v1/system",
-        headers={"Origin": "http://localhost:5173", "X-API-TOKEN": API_TOKEN},
-    )
+    response = client.get("/api/v1/system", headers=_auth())
     assert response.status_code == 200
     body = response.json()
     assert body["gpu_name"] is None
