@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Optical Detector Live Feed</title>
+    <style>
+        body { font-family: sans-serif; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+        .data-container { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 20px; width: 100%; max-width: 600px; }
+        .card { border: 1px solid #ccc; padding: 15px; border-radius: 8px; text-align: center; }
+        h1 { margin-bottom: 20px; }
+    </style>
+</head>
+<body>
+    <h1>Optical Detector Live Feed</h1>
+    <div class="data-container">
+        <div class="card"><h3>Visible</h3><p id="visible">--</p></div>
+        <div class="card"><h3>IR</h3><p id="ir">--</p></div>
+        <div class="card"><h3>Red</h3><p id="red">--</p></div>
+        <div class="card"><h3>Green</h3><p id="green">--</p></div>
+        <div class="card"><h3>Blue</h3><p id="blue">--</p></div>
+    </div>
+
+    <script>
+        // Mock data fetch - replace with WebSocket or Fetch from ESP32
+        setInterval(() => {
+            document.getElementById('visible').innerText = Math.floor(Math.random() * 1024);
+            document.getElementById('ir').innerText = Math.floor(Math.random() * 1024);
+            document.getElementById('red').innerText = Math.floor(Math.random() * 255);
+            document.getElementById('green').innerText = Math.floor(Math.random() * 255);
+            document.getElementById('blue').innerText = Math.floor(Math.random() * 255);
+        }, 1000);
+    </script>
+</body>
+</html>
