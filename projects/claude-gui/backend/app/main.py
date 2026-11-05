@@ -26,9 +26,13 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import BACKEND_HOST, BACKEND_PORT
 from app.routes import coding_agent, health, jarvis, ollama, projects, settings
-from app.security import API_TOKEN, verify_request
+from app.security import APIAuthMiddleware
 
 logger = logging.getLogger(__name__)
+
+# The token is generated at import time and exposed so the UI can read it from
+# the health endpoint (it is never written to disk or logged).
+from app.security import API_TOKEN  # noqa: E402
 
 # ------------------------------------------------------------------
 # Lifecycle
@@ -73,6 +77,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Every /api request must present the startup token and an allowed Origin.
+app.add_middleware(APIAuthMiddleware)
 
 # Routers
 app.include_router(health.router)
