@@ -37,15 +37,15 @@ Done when: all three recorded as pass. If either fails, stop and report.
 - [ ] pytest: each route (Ollama mocked), auth rejected without token, `tests/test_no_cloud.py` asserts the Jarvis modules do not import `claude_agent_sdk`, `anthropic` or `coding_agent` and contain no gateway URLs
 Done when: `pytest` passes.
 
-## M2: Real coding agent
-- [ ] Rewrite `coding_agent.py`: `cwd=projects/<name>` (validated), `setting_sources=["project"]`, `allowed_tools` including `Skill`, `Read`, `Write`, `Edit`, `Glob`, `Grep`, `Bash`
-- [ ] Pass gateway env explicitly via `options.env` from `.env` (do not depend on which settings files load)
-- [ ] `can_use_tool` callback: reads allowed, edits inside the project allowed, Bash and anything else needs GUI approval
-- [ ] Stream messages to the UI (`include_partial_messages`), support `resume` for sessions
-- [ ] Per-task `max_turns` and a daily request cap enforced by the backend (the gateway is free, so dollar budgets do not help)
-- [ ] `POST /api/agent/run`, `POST /api/agent/approve`, `GET /api/projects`
-- [ ] pytest/integration: agent creates a file in a temp project; asking "list your skills" mentions `cinematic-web`; a path outside the project is refused
-Done when: pytest passes and the integration test passes against the real gateway.
+## M2: Real coding agent (small files, each under ~120 lines)
+Files: app/agent/paths.py, permissions.py, runner.py, app/routes/agent.py (no other coding_agent.py)
+- [ ] paths.py: resolve_project(name) stays inside projects/; is_inside(project, path); tests for "..", absolute paths, symlink escape
+- [ ] permissions.py: Read/Glob/Grep/Skill allow; Write/Edit allow ONLY if file_path resolves inside the project, else deny; Bash asks the GUI and shows the command; all else deny. Approvals keyed by tool_use_id, owned by task_id
+- [ ] runner.py: use ClaudeSDKClient (verify can_use_tool requirements); options: cwd, setting_sources=["project"], allowed_tools incl. Skill, env=gateway env, max_turns. Read text from AssistantMessage content blocks. Stream events via an asyncio.Queue
+- [ ] routes: POST /api/agent/run, GET /api/agent/stream/{task_id} (SSE), POST /api/agent/approve, GET /api/projects
+- [ ] daily cap resets on calendar-day change and survives restart
+- [ ] tests: path tests (offline); approval flow with a fake client; one real integration test (creates a file in a temp project; "list your skills" mentions cinematic-web); outside-project write is denied
+Done when: pytest passes including the real integration test.
 
 ## M3: Frontend
 - [ ] Vite + React + TypeScript, API client sending the token

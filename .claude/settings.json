@@ -9,6 +9,7 @@
       "Write(./knowledge/**)"
     ],
     "deny": [
+      "Bash(cat *.env*)", "Bash(type *.env*)", "Bash(Get-Content *.env*)", "Bash(printenv:*)", "Bash(env:*)",
       "Read(./.env)",
       "Read(./.env.*)",
       "Read(../**)",
