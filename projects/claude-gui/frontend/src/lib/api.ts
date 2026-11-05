@@ -1,9 +1,42 @@
 /** Thin HTTP client for the claude-gui backend.  Local-only. */
 const BASE = "/api/v1";
 
+// Every /api request must carry the startup token the backend publishes on the
+// public /health endpoint.  We fetch it once and cache it; if the backend is
+// down the health check fails and every call fails with a clear error.
+let _tokenPromise: Promise<string | null> | null = null;
+
+async function _fetchToken(): Promise<string | null> {
+  try {
+    const resp = await fetch("/api/v1/health", { cache: "no-store" });
+    if (!resp.ok) return null;
+    const body = await resp.json();
+    return typeof body.api_token === "string" ? body.api_token : null;
+  } catch {
+    return null;
+  }
+}
+
+function getToken(): Promise<string | null> {
+  if (_tokenPromise === null) _tokenPromise = _fetchToken();
+  return _tokenPromise;
+}
+
+/** Force a re-fetch of the token (useful after the backend restarts). */
+export function refreshApiToken(): Promise<string | null> {
+  _tokenPromise = _fetchToken();
+  return _tokenPromise;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const token = await getToken();
+  if (!token) throw new Error("Backend unavailable: could not retrieve API token");
   const resp = await fetch(`${BASE}${path}`, {
-    headers: { "Content-Type": "application/json", ...(init?.headers || {}) },
+    headers: {
+      "Content-Type": "application/json",
+      "X-API-TOKEN": token,
+      ...(init?.headers || {}),
+    },
     ...init,
   });
   if (!resp.ok) {
@@ -108,9 +141,17 @@ export const api = {
     onSuccess: (state: { conversation_id: string; history: { role: string; content: string }[] }) => void;
     onError: (err: Error) => void;
   }) => {
+    const token = await getToken();
+    if (!token) {
+      opts.onError(new Error("Backend unavailable: could not retrieve API token"));
+      return;
+    }
     const resp = await fetch("/api/v1/jarvis/chat", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "X-API-TOKEN": token,
+      },
       body: JSON.stringify({
         message: opts.message,
         model: opts.model ?? undefined,

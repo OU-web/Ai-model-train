@@ -1,70 +1,66 @@
-# claude-gui: build plan and working protocol
+# claude-gui: build plan and working protocol (v2)
 
-Project folder: `projects/claude-gui`. Backend: Python + FastAPI. Frontend: React + Vite.
-This file is the source of truth. Read it at the start of every session.
+Project folder: `projects/claude-gui`. Backend: Python + FastAPI (`backend/`). Frontend: React + Vite (`frontend/`, already written, not yet verified).
+This file is the source of truth. Read it at the start of every session. Always reply in English.
 
-## Working protocol (follow exactly)
-1. Find the first milestone with unchecked boxes. Work ONLY on that milestone.
-2. Do not rewrite files that already work unless a test fails.
-3. Run the milestone's "Done when" commands. Fix failures (max 3 attempts per failure).
-4. When all pass: tick the boxes in this file, `git add -A && git commit -m "<milestone>: <summary>"`, then stop.
-5. Report in 5 lines or fewer: what was built, command results, anything unresolved.
-6. If blocked after 3 attempts, stop and report the exact error. Do not guess or work around silently.
+## Working protocol
+1. Work on the first milestone with unchecked boxes. Do not start the next one until this one is committed.
+2. Write files in small pieces (under ~120 lines each). If a file write fails or looks garbled, re-check the file on disk before continuing.
+3. Do not rewrite files that already work unless a test fails.
+4. Run the milestone's "Done when" commands. Max 3 fix attempts per failure, then stop and report the exact error.
+5. When all pass: tick the boxes here, `git add -A && git commit -m "<milestone>: <summary>"`.
+6. After each milestone, report in 5 lines or fewer, then continue only if told to.
 
 ## Hard rules
-- Jarvis (local chat) is local-only: Ollama over HTTP. No Claude, no FreeLLMAPI, no cloud fallback, ever.
-- The coding agent is a separate module. Jarvis modules must never import it.
-- Server binds to 127.0.0.1 only. Every /api request needs a startup-generated token header and an allowed Origin. Reject everything else.
-- Secrets live in `.env` (gitignored). No endpoint ever returns a secret; settings show masked values.
-- Agent file access is limited to `projects/<name>/`; resolve and verify paths stay inside it.
+- Jarvis (local chat) is local-only: Ollama over HTTP. No Claude, no FreeLLMAPI, no automatic cloud fallback.
+- The coding agent is a separate package. Jarvis modules must never import it (enforced by an import-based test, not word matching).
+- Server binds to 127.0.0.1 only. Every /api request needs a startup-generated token header and an allowed Origin; reject everything else.
+- Never print or read secrets: do not run `cat .env`, `type .env`, `env`, `printenv`. Settings endpoints return masked values only.
+- Agent file access is limited to `projects/<name>/`; resolve paths and verify they stay inside (including `..` and symlinks).
 - Ask before deleting files or running destructive commands.
+- Do not weaken a test to make it pass. If a test is wrong, say why and fix it properly.
 
-## Known corrections to the current code
-- `coding_agent.py` currently uses `max_turns=1` and `allowed_tools=[]`: that is a text-only responder, not a coding agent. It also loads no CLAUDE.md or skills, because the SDK loads no filesystem settings by default.
-- G0 ("pong" test) and the local model check were never confirmed. Do M0 first.
+## Time budget (target: 3 hours total)
+Cleanup+M1 fix 20 min | M2 60 min | M3 35 min | M4 25 min | M5 25 min | final end-to-end test 15 min
 
-## M0: Verify what exists
-- [x] `python src/smoke_test.py` prints `RESULT: pong` and FreeLLMAPI Analytics shows +1 request
-- [x] `ollama ps` shows `100% GPU` for qwen3:8b with `OLLAMA_CONTEXT_LENGTH=8192`
-- [x] Results recorded in `notes.md`
-Done when: all three recorded as pass. If either fails, stop and report.
+## M0: Verify what exists  [done]
+- [x] smoke test returns a reply through the gateway
+- [x] qwen3:8b loaded on GPU (about 5.5 GB VRAM)
 
-## M1: Backend core
-- [ ] FastAPI app entry point, 127.0.0.1 binding, token + Origin check middleware
-- [ ] `GET /api/health`, `GET /api/ollama/status`, `GET /api/metrics` (CPU, RAM, GPU via pynvml; null-safe)
-- [ ] `POST /api/jarvis/chat` streaming (SSE) via the existing Ollama client
-- [ ] `GET/PUT /api/settings` (masked secrets, allowlisted keys only)
-- [ ] pytest: each route (Ollama mocked), auth rejected without token, `tests/test_no_cloud.py` asserts the Jarvis modules do not import `claude_agent_sdk`, `anthropic` or `coding_agent` and contain no gateway URLs
-Done when: `pytest` passes.
+## M1-fix: finish backend core (5 tests exist and pass)
+- [ ] Add `pytest.ini` with `asyncio_default_fixture_loop_scope = function`
+- [ ] Confirm token + Origin middleware exists and covers every /api route; add `tests/test_auth.py`: no token -> 401/403, wrong token -> 401/403, bad Origin -> 403, valid token -> 200
+- [ ] Replace word-matching in `test_no_cloud_imports` with an AST import check (jarvis route, jarvis service and ollama_client must not import `claude_agent_sdk`, `anthropic`, or the agent package) and a check that they contain no gateway URL/port
+- [ ] Tests: settings route returns masked secrets only; metrics route works with no GPU (null-safe)
+Done when: `python -m pytest -q` passes with no warnings about loop scope.
 
-## M2: Real coding agent (small files, each under ~120 lines)
-Files: app/agent/paths.py, permissions.py, runner.py, app/routes/agent.py (no other coding_agent.py)
-- [ ] paths.py: resolve_project(name) stays inside projects/; is_inside(project, path); tests for "..", absolute paths, symlink escape
-- [ ] permissions.py: Read/Glob/Grep/Skill allow; Write/Edit allow ONLY if file_path resolves inside the project, else deny; Bash asks the GUI and shows the command; all else deny. Approvals keyed by tool_use_id, owned by task_id
-- [ ] runner.py: use ClaudeSDKClient (verify can_use_tool requirements); options: cwd, setting_sources=["project"], allowed_tools incl. Skill, env=gateway env, max_turns. Read text from AssistantMessage content blocks. Stream events via an asyncio.Queue
-- [ ] routes: POST /api/agent/run, GET /api/agent/stream/{task_id} (SSE), POST /api/agent/approve, GET /api/projects
-- [ ] daily cap resets on calendar-day change and survives restart
-- [ ] tests: path tests (offline); approval flow with a fake client; one real integration test (creates a file in a temp project; "list your skills" mentions cinematic-web); outside-project write is denied
-Done when: pytest passes including the real integration test.
+## M2: Real coding agent
+Files: `app/agent/paths.py`, `permissions.py`, `runner.py`, `app/routes/agent.py`. Remove the old `services/coding_agent.py` and `routes/coding_agent.py` (one agent module only). Read `frontend/src/lib/api.ts` first and match its endpoints; do not change the frontend to fit the backend.
+- [ ] paths.py: `resolve_project(name)` stays inside `projects/`; `is_inside(project, path)`; tests for "..", absolute paths, symlink escape
+- [ ] permissions.py: Read/Glob/Grep/Skill allowed; Write/Edit allowed ONLY if the target path is inside the project; Bash asks the GUI (show the exact command); everything else denied. Approvals keyed by `tool_use_id` and owned by the task
+- [ ] runner.py: use `ClaudeSDKClient` (verify `can_use_tool` requirements against the installed SDK; if it needs streaming mode, use it). Options: `cwd=<project>`, `setting_sources=["project"]`, `allowed_tools` including `Skill`, `env=` gateway env from `.env`, `max_turns` capped. Extract text from AssistantMessage content blocks. Push events to an `asyncio.Queue`
+- [ ] routes: `POST /api/agent/run`, `GET /api/agent/stream/{task_id}` (SSE), `POST /api/agent/approve`, `GET /api/projects`
+- [ ] In-memory daily task cap that resets on calendar-day change
+- [ ] Tests: path tests (offline); approval flow with a fake client; outside-project write denied; ONE real integration test through the gateway (creates a file in a temp project; asking "list your skills" mentions `cinematic-web`)
+Done when: `python -m pytest -q` passes including the real integration test.
 
-## M3: Frontend
-- [ ] Vite + React + TypeScript, API client sending the token
-- [ ] Pages: Dashboard (GPU/RAM, Ollama, gateway status, today's request count), Jarvis chat, Coding Agent (project picker, live stream, approval prompts), Settings
-- [ ] Built using the workspace skills: cinematic-web, design-taste-frontend, impeccable (these double as a test of the skills)
-- [ ] Playwright screenshots at 1440px and 390px saved to `docs/screens/`
-Done when: `npm run build` passes and screenshots show no broken layout.
+## M3: Frontend (already written: verify, do not rebuild)
+- [ ] `npm install` and `npm run build` pass (fix errors; package.json location may need moving into `frontend/`)
+- [ ] Pages work against the real backend: Dashboard, Jarvis chat (streams), Coding Agent (project picker, live stream, approval prompt), Settings
+- [ ] Frontend sends the token and shows a clear error when the backend, Ollama, or the gateway is down
+- [ ] Playwright screenshots at 1440px and 390px saved to `docs/screens/`; fix layout breaks. Visual polish with cinematic-web / design-taste-frontend / impeccable only if time remains
+Done when: build passes and screenshots show no broken layout.
 
 ## M4: One-command start
-- [ ] `start.ps1` starts backend + frontend and prints the URL; `stop.ps1` stops them
-- [ ] README: install, configure `.env`, start, troubleshoot (Ollama down, gateway down, GPU memory)
-- [ ] App shows a clear error state when Ollama or the gateway is unavailable
-Done when: fresh terminal -> `./start.ps1` -> GUI loads -> both chat and agent work.
+- [ ] `start.ps1` launches backend + frontend and prints the URL; `stop.ps1` stops both
+- [ ] README: install, `.env` setup, start, troubleshooting (Ollama down, gateway down, GPU memory)
+Done when: a fresh terminal -> `./start.ps1` -> GUI loads -> chat and agent both work.
 
 ## M5: Jarvis hardening
-- [ ] Model unload after idle (`keep_alive`), configurable model name
-- [ ] VRAM check before loading; fall back to a smaller model setting if free VRAM is low
-- [ ] Survives a Windows restart (documented start steps)
-Done when: tests pass and a manual restart test succeeds.
+- [ ] Model unload after idle (`keep_alive`), model name configurable
+- [ ] Free-VRAM check before loading; smaller-model setting when low
+- [ ] Documented restart procedure; manual restart test passes
+Done when: tests pass and the manual restart test succeeds.
 
-## Later (separate plans, not now)
+## Later (separate plans)
 Voice (wake word, speech to text, spoken replies), local computer actions with a whitelist, explicit "hand off to Claude" with confirmation and caps.
