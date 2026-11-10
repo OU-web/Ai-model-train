@@ -7,6 +7,7 @@ import urllib.parse
 import json
 import os
 import sys
+import time
 from typing import Dict, List, Optional, Any
 
 # Allow running from project root: add parent dir to sys.path
@@ -29,31 +30,50 @@ def fetch_food_name_by_barcode(barcode: str) -> Optional[str]:
         return None
 
 
-def search_foods(query: str, fields: Optional[List[str]] = None) -> List[Dict[str, Any]]:
-    """Search for food items by name. Returns list of normalized product dicts."""
+def search_foods(query: str, fields: Optional[List[str]] = None, retries: int = 2) -> List[Dict[str, Any]]:
+    """Search for food items by name. Returns list of normalized product dicts.
+
+    ``fields`` must be a comma-separated STRING: Open Food Facts parses the
+    ``fields`` query parameter as a single value, so passing a Python list makes
+    urlencode emit ``fields="['code', ...]"`` and the API silently drops every
+    requested field except ``code``.
+    """
+    field_list = fields or [
+        "code", "product_name", "brands", "nutriments",
+        "serving_size", "serving_quantity"
+    ]
     params = {
         "search_terms": query,
         "search_simple": 1,
         "action": "process",
         "json": 1,
         "page_size": 10,
-        "fields": fields or [
-            "code", "product_name", "brands", "nutriments",
-            "serving_size", "serving_quantity"
-        ]
+        "fields": ",".join(field_list),
     }
     encoded = urllib.parse.urlencode(params)
     url = f"{API_BASE}{API_FOODS_ENDPOINT}?{encoded}"
     req = urllib.request.Request(url, headers={"User-Agent": "calorie-tracker-cbse/1.0"})
-    try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            data = json.load(resp)
-            products = data.get("products", [])
-            return [_normalize_product(p) for p in products]
-    except urllib.error.HTTPError as e:
-        raise HTTPError(code=e.code, msg=e.msg, hdrs=e.headers, fp=e.fp)
-    except Exception as e:
-        raise Exception(f"API lookup failed: {e}")
+
+    last_exc = None
+    for attempt in range(retries + 1):
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                data = json.load(resp)
+                products = data.get("products", [])
+                return [_normalize_product(p) for p in products]
+        except urllib.error.HTTPError as e:
+            last_exc = HTTPError(code=e.code, msg=e.msg, hdrs=e.headers, fp=e.fp)
+            # 503/502/504: the API is rate-limited or overloaded — back off and retry.
+            if e.code in (502, 503, 504) and attempt < retries:
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            raise
+        except Exception as e:
+            last_exc = Exception(f"API lookup failed: {e}")
+            if attempt < retries:
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            raise
 
 
 def _normalize_product(product: Dict[str, Any]) -> Dict[str, Any]:
@@ -88,7 +108,8 @@ def _normalize_product(product: Dict[str, Any]) -> Dict[str, Any]:
 
     normalized["fiber_g"] = float(nutriments.get("fiber_100g", 0))
     normalized["sodium_g"] = float(nutriments.get("sodium_100g", 0))
-    normalized["vitamin_c_g"] = float(nutriments.get("vitamin_c_100g", 0))
+    # Open Food Facts spells this "vitamin-c" (hyphen), not "vitamin_c".
+    normalized["vitamin_c_g"] = float(nutriments.get("vitamin-c_100g", 0))
     normalized["iron_mg"] = float(nutriments.get("iron_100g", 0))
 
     # General metadata

@@ -122,6 +122,7 @@ class APIAuthMiddleware:
             await self.app(scope, receive, send)
             return
 
+
         if _is_public(path):
             await self.app(scope, receive, send)
             return

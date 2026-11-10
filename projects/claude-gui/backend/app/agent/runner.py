@@ -1,0 +1,260 @@
+"""Runs coding-agent tasks through the Claude Agent SDK and streams events.
+
+Every event is a JSON object with a ``type``:
+  task_started      task_id, project
+  assistant_text    turn, text
+  thinking          turn, text
+  tool_use          turn, tool_use_id, tool_name, tool_input
+  tool_result       tool_use_id, output, is_error
+  approval_request  tool_use_id, tool_name, command, description
+  tool_denied       tool_name, reason
+  task_completed    task_id, output
+  task_failed       task_id, error
+  ping              heartbeat
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+import re
+import time
+import uuid
+from dataclasses import dataclass, field
+from datetime import date
+from pathlib import Path
+from typing import Any, AsyncIterator
+
+from app.agent.paths import resolve_project, workspace_root
+from app.agent.permissions import ApprovalBroker, make_can_use_tool
+
+logger = logging.getLogger(__name__)
+
+_ENV_KEYS = (
+    "ANTHROPIC_BASE_URL",
+    "ANTHROPIC_AUTH_TOKEN",
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_MODEL",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+)
+_SECRET_RE = re.compile(r"(freellmapi-[A-Za-z0-9_-]+|sk-[A-Za-z0-9_-]{12,}|Bearer\s+\S+)")
+_TERMINAL = ("task_completed", "task_failed")
+_KEEP_FINISHED_S = 3600
+
+
+class DailyLimitError(RuntimeError):
+    """Raised when the daily task cap is reached."""
+
+
+def _today() -> date:
+    return date.today()
+
+
+def redact(text: str) -> str:
+    return _SECRET_RE.sub("[REDACTED]", text)
+
+
+def _clip(value: Any, limit: int = 4000) -> str:
+    text = redact(str(value))
+    return text if len(text) <= limit else text[:limit] + "...[truncated]"
+
+
+def _clip_input(data: Any) -> Any:
+    if isinstance(data, dict):
+        return {str(k): _clip_input(v) for k, v in data.items()}
+    if isinstance(data, (list, tuple)):
+        return [_clip_input(v) for v in data]
+    if isinstance(data, str):
+        return _clip(data, 2000)
+    return data
+
+
+def gateway_env() -> dict[str, str]:
+    """Gateway settings handed to the SDK process. Values are never logged."""
+    return {k: os.environ[k] for k in _ENV_KEYS if os.environ.get(k)}
+
+
+@dataclass
+class TaskState:
+    task_id: str
+    project: str
+    status: str = "running"  # running | completed | failed
+    output: str = ""
+    error: str | None = None
+    done: bool = False
+    created: float = field(default_factory=time.time)
+    events: list[dict[str, Any]] = field(default_factory=list)
+    _cond: asyncio.Condition = field(default_factory=asyncio.Condition, repr=False)
+
+    async def emit(self, type_: str, **data: Any) -> None:
+        async with self._cond:
+            self.events.append({"type": type_, **data})
+            self._cond.notify_all()
+
+    async def finish(self, status: str, output: str = "", error: str | None = None) -> None:
+        async with self._cond:
+            if self.done:
+                return
+            self.status, self.output, self.error, self.done = status, output, error, True
+            if status == "completed":
+                self.events.append({"type": "task_completed", "task_id": self.task_id, "output": output})
+            else:
+                self.events.append({"type": "task_failed", "task_id": self.task_id, "error": error or "failed"})
+            self._cond.notify_all()
+
+    async def iter_events(self, heartbeat: float = 15.0) -> AsyncIterator[dict[str, Any]]:
+        """Yield every event from the start (late subscribers get the history)."""
+        idx = 0
+        while True:
+            async with self._cond:
+                if idx >= len(self.events) and not self.done:
+                    try:
+                        await asyncio.wait_for(self._cond.wait(), timeout=heartbeat)
+                    except asyncio.TimeoutError:
+                        pass
+                batch = self.events[idx:]
+                idx = len(self.events)
+                finished = self.done
+            if not batch and not finished:
+                yield {"type": "ping"}
+                continue
+            for event in batch:
+                yield event
+            if finished:
+                return
+
+    def snapshot(self) -> dict[str, Any]:
+        return {
+            "task_id": self.task_id,
+            "project": self.project,
+            "status": self.status,
+            "output": self.output,
+            "error": self.error,
+        }
+
+
+class AgentRunner:
+    DAILY_TASK_LIMIT = 50
+
+    def __init__(self) -> None:
+        self.tasks: dict[str, TaskState] = {}
+        self.broker = ApprovalBroker()
+        self._bg: set[asyncio.Task] = set()
+        self._daily_date = _today()
+        self._daily_count = 0
+
+    def _check_daily_limit(self) -> None:
+        today = _today()
+        if today != self._daily_date:
+            self._daily_date, self._daily_count = today, 0
+        if self._daily_count >= self.DAILY_TASK_LIMIT:
+            raise DailyLimitError(f"daily task limit ({self.DAILY_TASK_LIMIT}) reached")
+        self._daily_count += 1
+
+    def _cleanup(self) -> None:
+        cutoff = time.time() - _KEEP_FINISHED_S
+        for tid, st in list(self.tasks.items()):
+            if st.done and st.created < cutoff:
+                self.tasks.pop(tid, None)
+
+    def get_state(self, task_id: str) -> TaskState | None:
+        return self.tasks.get(task_id)
+
+    async def submit_task(self, prompt: str, project: str, max_turns: int) -> str:
+        project_dir = resolve_project(project)  # ValueError for bad or missing projects
+        self._check_daily_limit()  # counted only for valid requests
+        self._cleanup()
+        max_turns = max(1, min(int(max_turns), 100))
+        task_id = uuid.uuid4().hex[:12]
+        state = TaskState(task_id=task_id, project=project_dir.name)
+        self.tasks[task_id] = state
+        await state.emit("task_started", task_id=task_id, project=project_dir.name)
+        bg = asyncio.create_task(self._run(state, prompt, project_dir, max_turns))
+        self._bg.add(bg)
+        bg.add_done_callback(self._bg.discard)
+        return task_id
+
+    async def _run(self, state: TaskState, prompt: str, project_dir: Path, max_turns: int) -> None:
+        last_text = ""
+        result_text, is_error, subtype = "", False, ""
+        try:
+            from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKClient
+
+            cwd = workspace_root()
+            options = ClaudeAgentOptions(
+                cwd=str(cwd),
+                setting_sources=["user", "project"],  # user = gateway env, project = CLAUDE.md + skills
+                allowed_tools=["Skill"],  # everything else goes through can_use_tool
+                permission_mode="default",
+                max_turns=max_turns,
+                can_use_tool=make_can_use_tool(project_dir, cwd, self.broker, state.emit, state.task_id),
+                env=gateway_env(),
+            )
+            full_prompt = (
+                f"You are working on the project in the folder projects/{project_dir.name}/ "
+                f"(absolute path: {project_dir}). Create and edit files only inside that folder. "
+                f"Follow CLAUDE.md and use the workspace skills when relevant.\n\nTask: {prompt}"
+            )
+            turn = 0
+            async with ClaudeSDKClient(options=options) as client:
+                await client.query(full_prompt)
+                async for message in client.receive_response():
+                    kind = type(message).__name__
+                    if kind == "AssistantMessage":
+                        turn += 1
+                        for block in getattr(message, "content", None) or []:
+                            bname = type(block).__name__
+                            if bname == "TextBlock" and getattr(block, "text", ""):
+                                last_text = block.text
+                                await state.emit("assistant_text", turn=turn, text=_clip(block.text))
+                            elif bname == "ThinkingBlock":
+                                text = getattr(block, "thinking", "") or getattr(block, "text", "")
+                                if text:
+                                    await state.emit("thinking", turn=turn, text=_clip(text))
+                            elif bname == "ToolUseBlock":
+                                await state.emit(
+                                    "tool_use",
+                                    turn=turn,
+                                    tool_use_id=getattr(block, "id", ""),
+                                    tool_name=getattr(block, "name", ""),
+                                    tool_input=_clip_input(getattr(block, "input", {})),
+                                )
+                    elif kind == "UserMessage":
+                        content = getattr(message, "content", None)
+                        for block in content if isinstance(content, list) else []:
+                            if type(block).__name__ == "ToolResultBlock":
+                                await state.emit(
+                                    "tool_result",
+                                    tool_use_id=getattr(block, "tool_use_id", ""),
+                                    output=_clip(getattr(block, "content", "")),
+                                    is_error=bool(getattr(block, "is_error", False)),
+                                )
+                    elif kind == "ResultMessage":
+                        result_text = str(getattr(message, "result", "") or "")
+                        is_error = bool(getattr(message, "is_error", False))
+                        subtype = str(getattr(message, "subtype", "") or "")
+
+            if subtype == "error_max_turns":
+                await state.finish("failed", error=f"Reached the turn limit ({max_turns}). Send a follow-up task to continue.")
+            elif is_error:
+                await state.finish("failed", error=_clip(result_text or subtype or "agent error", 500))
+            else:
+                await state.finish("completed", output=_clip(result_text or last_text or "Task completed.", 8000))
+        except asyncio.CancelledError:
+            await state.finish("failed", error="cancelled")
+            raise
+        except Exception as exc:  # report, never crash the server
+            logger.exception("task %s failed", state.task_id)
+            await state.finish("failed", error=_clip(f"{type(exc).__name__}: {exc}", 500))
+        finally:
+            self.broker.cancel_task(state.task_id)
+
+    async def shutdown(self) -> None:
+        for bg in list(self._bg):
+            bg.cancel()
+        await asyncio.gather(*self._bg, return_exceptions=True)
+
+
+agent_runner = AgentRunner()

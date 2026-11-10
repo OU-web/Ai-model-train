@@ -21,6 +21,14 @@
 4. **EDB exam sync:** Allow CSV export for manual grading (import into MySQL reports)
 5. **Plagiarism exam fix:** Give each student unique user and use row-level `user_id = 3` for changelogs
 
+## Bugs Fixed
+
+- **Crash on logging foods:** `insert_food` now uses `cursor.lastrowid` instead of a follow-up `SELECT id FROM foods WHERE code=?` which returned `None` when the product had no barcode, causing `TypeError: 'NoneType' object is not subscriptable`.
+- **API search returning "Unknown / 0 kcal":** `api.py:search_foods` previously passed `fields` as a Python list to `urllib.parse.urlencode`, which encoded it as `fields="['code', ...]"`. Open Food Facts cannot parse that, so it returned only the `code` field. Changed to join the list into a comma-separated string so the API returns `product_name`, `brands`, and `nutriments`.
+- **Vitamin C key mismatch:** Normalizer now reads `vitamin-c_100g` (hyphen) instead of the incorrect `vitamin_c_100g`.
+- **Summary ignoring edited targets:** `summary_menu` now reads the `daily_targets` setting from the database and falls back to defaults, so menu 3’s edits are reflected in the summary.
+- **Unicode encoding in reports:** Replaced `≥` with `>=` to avoid Windows cp1252 encoding errors.
+
 ## Class Notes
 
 - C10 (Python modules): Functions like `fetch_food_name_by_barcode`, `search_foods`

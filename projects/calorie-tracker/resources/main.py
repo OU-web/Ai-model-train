@@ -81,7 +81,13 @@ def init_db(conn):
 
 
 def insert_food(conn, product):
-    """Insert or update a food in the database. Returns the food's DB ID."""
+    """Insert or update a food in the database. Returns the food's DB ID.
+
+    Uses cursor.lastrowid instead of a follow-up SELECT: it is valid for both
+    INSERT and ON CONFLICT DO UPDATE, and it cannot return None when the row
+    exists. A NULL code (e.g. an API product missing its barcode) still gets a
+    fresh id rather than crashing on a SELECT ... WHERE code = NULL.
+    """
     cursor = conn.cursor()
     cursor.execute("""
         INSERT INTO foods (
@@ -112,8 +118,7 @@ def insert_food(conn, product):
         product.get("vitamin_c_g", 0),
         product.get("iron_mg", 0)
     ))
-    cursor.execute("SELECT id FROM foods WHERE code = ?", (product.get("code"),))
-    food_id = cursor.fetchone()[0]
+    food_id = cursor.lastrowid
     conn.commit()
     cursor.close()
     return food_id
@@ -258,18 +263,58 @@ def summary_menu(conn):
     consumed = cursor.fetchone() or (0, 0, 0, 0)
     # SQLite returns None for SUM() when no rows match; normalize to 0.0
     consumed = tuple(float(v) if v is not None else 0.0 for v in consumed)
-    targets = {
-        "calories_kcal": 2000,
-        "protein_g": 50,
-        "carbohydrate_g": 250,
-        "fat_g": 65
-    }
+    # Read the targets edited via menu 3 (settings table); fall back to defaults.
+    targets = _load_targets(conn)
     pct = lambda v, t: (v / t * 100) if t else 0
     print(f"  Calories: {consumed[0]:.0f}/{targets['calories_kcal']} ({pct(consumed[0], targets['calories_kcal']):.0f}%)")
     print(f"  Protein:  {consumed[1]:.0f}/{targets['protein_g']} ({pct(consumed[1], targets['protein_g']):.0f}%)")
     print(f"  Carbs:    {consumed[2]:.0f}/{targets['carbohydrate_g']} ({pct(consumed[2], targets['carbohydrate_g']):.0f}%)")
     print(f"  Fat:      {consumed[3]:.0f}/{targets['fat_g']} ({pct(consumed[3], targets['fat_g']):.0f}%)")
     cursor.close()
+
+
+def _load_targets(conn):
+    """Parse the daily_targets setting (KEY:VALUE,KEY:VALUE) into a dict.
+
+    Falls back to config.DAILY_TARGETS when nothing is stored or the value is
+    malformed, so the summary always shows real numbers.
+    """
+    cursor = conn.cursor()
+    cursor.execute("SELECT value FROM settings WHERE key = 'daily_targets'")
+    row = cursor.fetchone()
+    cursor.close()
+    raw = row[0] if row else None
+    targets = {}
+    if raw:
+        for part in raw.split(","):
+            if ":" not in part:
+                continue
+            key, _, val = part.partition(":")
+            key = key.strip().lower()
+            try:
+                targets[key] = float(val.strip())
+            except ValueError:
+                continue
+    # Map the short setting keys to the display keys used by the summary.
+    aliases = {
+        "calories": "calories_kcal", "calories_kcal": "calories_kcal",
+        "protein": "protein_g", "protein_g": "protein_g",
+        "carbs": "carbohydrate_g", "chocarb": "carbohydrate_g",
+        "carbohydrate_g": "carbohydrate_g",
+        "fat": "fat_g", "fat_g": "fat_g",
+    }
+    for src, dst in aliases.items():
+        if src in targets and dst not in targets:
+            targets[dst] = targets[src]
+    defaults = {
+        "calories_kcal": 2000,
+        "protein_g": 50,
+        "carbohydrate_g": 250,
+        "fat_g": 65,
+    }
+    for k, v in defaults.items():
+        targets.setdefault(k, v)
+    return targets
 
 
 def edit_targets_menu(conn):
@@ -318,9 +363,9 @@ def report_menu(conn, sodium=False, vitamin_c=False):
     if not rows:
         print(f"No foods with {unit_name} > {threshold}{unit} found.")
     else:
-        print(f"Top {unit_name} foods (≥{threshold}{unit}):")
+        print(f"Top {unit_name} foods (>= {threshold}{unit}):")
         for name, val, brands in rows:
-            print(f"  {name} — {val} {unit} (brands: {brands[:30]})")
+            print(f"  {name} - {val} {unit} (brands: {brands[:30]})")
     cursor.close()
 
 
