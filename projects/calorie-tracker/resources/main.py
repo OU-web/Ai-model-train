@@ -5,7 +5,7 @@ Menu-driven console app with MySQL or SQLite backend.
 import sys
 import os
 import sqlite3
-from typing import Dict, List
+from typing import Dict, List, Any, Sequence
 
 # Allow running from project root: add parent dir to sys.path
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -18,6 +18,54 @@ try:
 except ImportError:
     from resources.config import DB_PATH, USE_MYSQL, MYSQL_CONFIG
     from resources.api import search_foods, HTTPError
+
+
+def format_sql_table(headers: Sequence[str], rows: Sequence[Sequence[Any]], title: str = None) -> str:
+    """Format data as a SQL-style table with borders, aligned columns, and row count.
+
+    Args:
+        headers: List of column names
+        rows: List of tuples/lists containing row data
+        title: Optional title to display above the table
+
+    Returns:
+        Formatted string ready to print
+    """
+    if not rows:
+        # Empty table with just headers
+        col_widths = [len(str(h)) for h in headers]
+    else:
+        # Calculate max width for each column
+        col_widths = [len(str(h)) for h in headers]
+        for row in rows:
+            for i, cell in enumerate(row):
+                col_widths[i] = max(col_widths[i], len(str(cell)))
+
+    # Build border lines
+    sep = "+" + "+".join("-" * (w + 2) for w in col_widths) + "+"
+    header_row = "|" + "|".join(f" {str(h).ljust(w)} " for h, w in zip(headers, col_widths)) + "|"
+    data_rows = [
+        "|" + "|".join(f" {str(cell).ljust(w)} " for cell, w in zip(row, col_widths)) + "|"
+        for row in rows
+    ]
+
+    lines = []
+    if title:
+        lines.append(title)
+    lines.append(sep)
+    lines.append(header_row)
+    lines.append(sep)
+    lines.extend(data_rows)
+    lines.append(sep)
+    lines.append(f"({len(rows)} row{'s' if len(rows) != 1 else ''})")
+    return "\n".join(lines)
+
+
+def format_kv_table(data: Dict[str, Any], title: str = None) -> str:
+    """Format a key-value dict as a two-column SQL table."""
+    headers = ["Key", "Value"]
+    rows = [(k, str(v)) for k, v in data.items()]
+    return format_sql_table(headers, rows, title)
 
 
 class DatabaseError(Exception):
@@ -158,11 +206,13 @@ def main_menu():
     print(f"  3. Edit daily targets")
     print(f"  4. Report: high sodium foods")
     print(f"  5. Report: vitamin C source")
-    print(f"  6. Seed demo foods (offline)")
+    print(f"  6. Report: meal breakdown (today)")
+    print(f"  7. Report: weekly summary (7 days)")
+    print(f"  8. Seed demo foods (offline)")
     print(f"  0. Exit")
 
     while True:
-        choice = input("\nChoose (0-6): ").strip()
+        choice = input("\nChoose (0-8): ").strip()
         if choice == "0":
             break
         elif choice == "1":
@@ -176,12 +226,75 @@ def main_menu():
         elif choice == "5":
             report_menu(conn, vitamin_c=True)
         elif choice == "6":
+            meal_breakdown_menu(conn)
+        elif choice == "7":
+            weekly_summary_menu(conn)
+        elif choice == "8":
             from seed_data import seed
             n = seed(conn)
             print(f"Seeded {n} foods for offline demo." if n else "Foods already seeded.")
         else:
             print("Invalid choice")
     conn.close()
+
+
+def meal_breakdown_menu(conn):
+    """Show each meal logged today with food name, quantity, and nutrient totals."""
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT
+            f.name,
+            m.served_quantity,
+            f.energy_kcal * m.served_quantity / 100 AS calories,
+            f.protein_g * m.served_quantity / 100 AS protein,
+            f.carbohydrate_g * m.served_quantity / 100 AS carbs,
+            f.fat_g * m.served_quantity / 100 AS fat,
+            m.meal_time
+        FROM meals m
+        JOIN foods f ON m.food_id = f.id
+        WHERE date(m.meal_time) = date('now', 'localtime')
+        ORDER BY m.meal_time
+    """)
+    rows = cursor.fetchall()
+    if not rows:
+        print("No meals logged today.")
+    else:
+        headers = ["Food", "Qty (g)", "Calories", "Protein (g)", "Carbs (g)", "Fat (g)", "Time"]
+        formatted = [
+            (name, f"{qty:.0f}", f"{cal:.1f}", f"{pro:.1f}", f"{carb:.1f}", f"{fat:.1f}", time_str)
+            for name, qty, cal, pro, carb, fat, time_str in rows
+        ]
+        print(format_sql_table(headers, formatted, title="Today's Meal Breakdown"))
+    cursor.close()
+
+
+def weekly_summary_menu(conn):
+    """Show daily aggregates for the past 7 days."""
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT
+            date(m.meal_time) AS day,
+            SUM(f.energy_kcal * m.served_quantity / 100) AS calories,
+            SUM(f.protein_g * m.served_quantity / 100) AS protein,
+            SUM(f.carbohydrate_g * m.served_quantity / 100) AS carbs,
+            SUM(f.fat_g * m.served_quantity / 100) AS fat
+        FROM meals m
+        JOIN foods f ON m.food_id = f.id
+        WHERE date(m.meal_time) >= date('now', 'localtime', '-6 days')
+        GROUP BY date(m.meal_time)
+        ORDER BY day
+    """)
+    rows = cursor.fetchall()
+    if not rows:
+        print("No meals logged in the past 7 days.")
+    else:
+        headers = ["Date", "Calories (kcal)", "Protein (g)", "Carbs (g)", "Fat (g)"]
+        formatted = [
+            (day, f"{cal:.0f}", f"{pro:.1f}", f"{carb:.1f}", f"{fat:.1f}")
+            for day, cal, pro, carb, fat in rows
+        ]
+        print(format_sql_table(headers, formatted, title="Weekly Summary (Last 7 Days)"))
+    cursor.close()
 
 
 def search_menu(conn):
@@ -194,7 +307,6 @@ def search_menu(conn):
     except HTTPError as e:
         print(f"API error: {e.msg} (HTTP {e.code}) — using local seed foods as fallback.")
         from seed_data import SEED_FOODS
-        # Match by substring in name (case-insensitive)
         q = query.lower()
         products = [f for f in SEED_FOODS if q in (f.get("name") or "").lower()]
     except Exception as e:
@@ -207,12 +319,20 @@ def search_menu(conn):
         print("No results found.")
         return
 
-    print("\nResults:")
+    headers = ["#", "Food", "Brands", "Energy (kcal/100g)", "Protein (g)", "Carbs (g)", "Fat (g)"]
+    rows = []
     for i, p in enumerate(products[:10], 1):
-        name = p.get("name") or "Unknown"
-        energy = p.get("energy_kcal", 0)
-        brands = (p.get("brands") or "")[:30]
-        print(f"  {i}. {name} ({brands}) — {energy} kcal")
+        rows.append((
+            i,
+            p.get("name") or "Unknown",
+            (p.get("brands") or "")[:30],
+            p.get("energy_kcal", 0),
+            p.get("protein_g", 0),
+            p.get("carbohydrate_g", 0),
+            p.get("fat_g", 0),
+        ))
+    print("\nSearch Results:")
+    print(format_sql_table(headers, rows))
 
     idx = input("\nEnter number to log (or type 0 to cancel): ").strip()
     try:
@@ -266,10 +386,15 @@ def summary_menu(conn):
     # Read the targets edited via menu 3 (settings table); fall back to defaults.
     targets = _load_targets(conn)
     pct = lambda v, t: (v / t * 100) if t else 0
-    print(f"  Calories: {consumed[0]:.0f}/{targets['calories_kcal']} ({pct(consumed[0], targets['calories_kcal']):.0f}%)")
-    print(f"  Protein:  {consumed[1]:.0f}/{targets['protein_g']} ({pct(consumed[1], targets['protein_g']):.0f}%)")
-    print(f"  Carbs:    {consumed[2]:.0f}/{targets['carbohydrate_g']} ({pct(consumed[2], targets['carbohydrate_g']):.0f}%)")
-    print(f"  Fat:      {consumed[3]:.0f}/{targets['fat_g']} ({pct(consumed[3], targets['fat_g']):.0f}%)")
+
+    headers = ["Metric", "Consumed", "Target", "% Done"]
+    rows = [
+        ("Calories (kcal)", f"{consumed[0]:.0f}", f"{targets['calories_kcal']}", f"{pct(consumed[0], targets['calories_kcal']):.0f}%"),
+        ("Protein (g)", f"{consumed[1]:.0f}", f"{targets['protein_g']}", f"{pct(consumed[1], targets['protein_g']):.0f}%"),
+        ("Carbohydrates (g)", f"{consumed[2]:.0f}", f"{targets['carbohydrate_g']}", f"{pct(consumed[2], targets['carbohydrate_g']):.0f}%"),
+        ("Fat (g)", f"{consumed[3]:.0f}", f"{targets['fat_g']}", f"{pct(consumed[3], targets['fat_g']):.0f}%"),
+    ]
+    print(format_sql_table(headers, rows, title="Daily Summary"))
     cursor.close()
 
 
@@ -323,14 +448,24 @@ def edit_targets_menu(conn):
     cursor = conn.cursor()
     cursor.execute("SELECT value FROM settings WHERE key = 'daily_targets'")
     row = cursor.fetchone() or ('CALORIES:2000,PROTEIN:50,CHOCARB:250,FAT:65,FIBER:30,SODIUM:2,VITC:90,IRON:18',)
-    print(f"  {row[0]}")
-    print("\nExample: calories:2000")
+    cursor.close()
+    # Parse into dict for table display
+    targets = {}
+    for part in row[0].split(","):
+        if ":" in part:
+            k, _, v = part.partition(":")
+            targets[k.strip()] = v.strip()
+    print(format_kv_table(targets, title="Daily Targets"))
+
+    print("\nExample: calories:1800,protein:60")
     new = input("Enter new targets (comma-separated key:value pairs, or press Enter to keep): ").strip()
     if not new:
         print("No changes.")
         return
+    cursor = conn.cursor()
     cursor.execute("INSERT INTO settings (key, value) VALUES ('daily_targets', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (new,))
     conn.commit()
+    cursor.close()
     print("Daily targets updated.")
 
 
@@ -342,13 +477,12 @@ def report_menu(conn, sodium=False, vitamin_c=False):
         metric = "sodium_g"
         unit = "g"
         unit_name = "Sodium"
-        suffix = "high sodium foods"
     else:
         threshold = 50
         metric = "vitamin_c_g"
         unit = "mg"
         unit_name = "Vitamin C"
-        suffix = "vitamin C source"
+
     cursor.execute(f"""
         SELECT
             f.name,
@@ -361,11 +495,11 @@ def report_menu(conn, sodium=False, vitamin_c=False):
     """)
     rows = cursor.fetchall()
     if not rows:
-        print(f"No foods with {unit_name} > {threshold}{unit} found.")
+        print(f"No foods with {unit_name} >= {threshold}{unit} found.")
     else:
-        print(f"Top {unit_name} foods (>= {threshold}{unit}):")
-        for name, val, brands in rows:
-            print(f"  {name} - {val} {unit} (brands: {brands[:30]})")
+        headers = ["Food", f"{unit_name} ({unit})", "Brands"]
+        formatted = [(name, val, (brands or "")[:40]) for name, val, brands in rows]
+        print(format_sql_table(headers, formatted, title=f"Top {unit_name} Foods (>= {threshold}{unit})"))
     cursor.close()
 
 
