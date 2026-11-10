@@ -98,9 +98,11 @@ key (PRIMARY KEY), value (JSON string)
 
 ## Troubleshooting
 
-- **API 503:** Open Food Facts may be rate-limited. Try again later.
+- **API 503 / 502 / 504:** Open Food Facts may be rate-limited or overloaded. The tracker now retries automatically with a short back-off. If it keeps failing, try again later or use offline seed foods (menu 6).
 - **MySQL connection refused:** Ensure MySQL service is running (XAMPP/WAMP or Docker).
 - **Module not found:** Run `pip install mysql-connector-python python-dotenv`.
+- **Search shows "Unknown / 0 kcal":** This happens when the API returns malformed responses. The tracker falls back to offline seed foods automatically.
+- **Summary shows wrong targets:** Edit daily targets via menu 3; the summary reads the updated values immediately.
 
 ## Commit Messages (Git checkpoints)
 

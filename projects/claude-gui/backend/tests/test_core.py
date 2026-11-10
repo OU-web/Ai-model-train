@@ -1,6 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 from app.main import app
+from app.security import API_TOKEN
 
 client = TestClient(app)
 
@@ -9,7 +10,7 @@ HOST = "localhost:5173"
 
 
 def _auth(extra=None):
-    headers = {"Origin": ORIGIN, "Host": HOST}
+    headers = {"Origin": ORIGIN, "Host": HOST, "X-API-TOKEN": API_TOKEN}
     if extra:
         headers.update(extra)
     return headers
@@ -34,10 +35,12 @@ def test_no_cloud_imports():
     import pathlib
 
     # Modules that must stay cloud-free and agent-free.
+    import sys
+    base = pathlib.Path(sys.modules[__name__].__file__).parent.parent
     modules = [
-        pathlib.Path("app/routes/jarvis.py"),
-        pathlib.Path("app/services/jarvis.py"),
-        pathlib.Path("app/services/ollama_client.py"),
+        base / "app/routes/jarvis.py",
+        base / "app/services/jarvis.py",
+        base / "app/services/ollama_client.py",
     ]
 
     forbidden = [

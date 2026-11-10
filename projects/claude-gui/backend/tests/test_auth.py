@@ -113,3 +113,16 @@ def test_session_rejects_bad_host():
         headers={"Origin": ORIGIN, "Host": "evil.example"},
     )
     assert response.status_code == 403
+
+def test_health_route_still_checks_origin_and_host():
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    c = TestClient(app)
+    bad_origin = c.get("/api/v1/health", headers={"Origin": "null", "Host": "localhost:5173"})
+    assert bad_origin.status_code == 403
+    bad_host = c.get(
+        "/api/v1/health",
+        headers={"Origin": "http://localhost:5173", "Host": "evil.example"},
+    )
+    assert bad_host.status_code in (400, 403)
