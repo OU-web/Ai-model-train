@@ -36,12 +36,12 @@ Done when: `python -m pytest -q` passes with no warnings about loop scope.
 
 ## M2: Real coding agent
 Files: `app/agent/paths.py`, `permissions.py`, `runner.py`, `app/routes/agent.py`. Remove the old `services/coding_agent.py` and `routes/coding_agent.py` (one agent module only). Read `frontend/src/lib/api.ts` first and match its endpoints; do not change the frontend to fit the backend.
-- [ ] paths.py: `resolve_project(name)` stays inside `projects/`; `is_inside(project, path)`; tests for "..", absolute paths, symlink escape
-- [ ] permissions.py: Read/Glob/Grep/Skill allowed; Write/Edit allowed ONLY if the target path is inside the project; Bash asks the GUI (show the exact command); everything else denied. Approvals keyed by `tool_use_id` and owned by the task
-- [ ] runner.py: use `ClaudeSDKClient` (verify `can_use_tool` requirements against the installed SDK; if it needs streaming mode, use it). Options: `cwd=<project>`, `setting_sources=["project"]`, `allowed_tools` including `Skill`, `env=` gateway env from `.env`, `max_turns` capped. Extract text from AssistantMessage content blocks. Push events to an `asyncio.Queue`
-- [ ] routes: `POST /api/agent/run`, `GET /api/agent/stream/{task_id}` (SSE), `POST /api/agent/approve`, `GET /api/projects`
-- [ ] In-memory daily task cap that resets on calendar-day change
-- [ ] Tests: path tests (offline); approval flow with a fake client; outside-project write denied; ONE real integration test through the gateway (creates a file in a temp project; asking "list your skills" mentions `cinematic-web`)
+- [x] paths.py: `resolve_project(name)` stays inside `projects/`; `is_inside(project, path)`; tests for "..", absolute paths, symlink escape
+- [x] permissions.py: Read/Glob/Grep/Skill allowed; Write/Edit allowed ONLY if the target path is inside the project; Bash asks the GUI (show the exact command); everything else denied. Approvals keyed by `tool_use_id` and owned by the task
+- [x] runner.py: use `ClaudeSDKClient` (verify `can_use_tool` requirements against the installed SDK; if it needs streaming mode, use it). Options: `cwd=<project>`, `setting_sources=["project"]`, `allowed_tools` including `Skill`, `env=` gateway env from `.env`, `max_turns` capped. Extract text from AssistantMessage content blocks. Push events to an `asyncio.Queue`
+- [x] routes: `POST /api/agent/run`, `GET /api/agent/stream/{task_id}` (SSE), `POST /api/agent/approve`, `GET /api/projects`
+- [x] In-memory daily task cap that resets on calendar-day change
+- [x] Tests: path tests (offline); approval flow with a fake client; outside-project write denied; ONE real integration test through the gateway (creates a file in a temp project; asking "list your skills" mentions `cinematic-web`)
 Done when: `python -m pytest -q` passes including the real integration test.
 
 ## M3: Frontend (already written: verify, do not rebuild)
