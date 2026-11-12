@@ -9,7 +9,9 @@ request to ``/api/...`` must:
 
 Two paths are exempt from the token check but still require (1) and (2):
 
-* ``/api/v1/health``  -- liveness probe, returns status only
+* ``/api/v1/health``  -- liveness probe, returns status only.  A bare probe
+  (curl, health-checker) may omit Host and Origin entirely; any header that
+  IS present must still pass (1) and (2).
 * ``/api/v1/session`` -- issues the startup token to a trusted origin
 
 Static assets and the OpenAPI schema are fully public because the browser
@@ -61,6 +63,13 @@ TOKEN_EXEMPT_API_PATHS: frozenset[str] = frozenset(
         "/api/v1/session",
     }
 )
+
+# API paths that are public liveness probes.  A bare probe (curl, a health
+# checker) sends no Origin and is always answered.  Any Origin that IS present
+# must still be on the exact frontend allow-list (this rejects "null" from
+# file:// loads), and because a browser-shaped request always carries an Origin
+# its Host must then also be loopback.  Everything else still needs the token.
+WEAKLY_CHECKED_API_PATHS: frozenset[str] = frozenset({"/api/v1/health"})
 
 
 def _is_public(path: str) -> bool:
@@ -132,16 +141,27 @@ class APIAuthMiddleware:
             for key, value in scope.get("headers") or []
         }
 
-        # 1. Host check.
-        if not _is_allowed_host(headers.get("host")):
-            await _reject(send, 403, "Host not allowed")
-            return
-
-        # 2. Origin check.
+        # 1. Origin check.  A bare liveness probe (curl, health-checker) sends no
+        #    Origin and is always answered.  Any Origin that IS present must be
+        #    on the exact frontend allow-list -- this rejects "null" from
+        #    file:// loads and cross-origin requests alike.
         origin = headers.get("origin")
-        if origin is None or origin not in self.allowed:
+        if path in WEAKLY_CHECKED_API_PATHS:
+            if origin is not None and origin not in self.allowed:
+                await _reject(send, 403, "Origin not allowed")
+                return
+        elif origin is None or origin not in self.allowed:
             await _reject(send, 403, "Origin not allowed")
             return
+
+        # 2. Host check.  For a browser-shaped request (which always carries an
+        #    Origin), the Host must be loopback.  A bare probe without an Origin
+        #    is let through without a Host check.
+        if origin is not None:
+            host = headers.get("host")
+            if not _is_allowed_host(host):
+                await _reject(send, 403, "Host not allowed")
+                return
 
         # 3. Token check (skipped for the two token-issuing paths).
         if path not in TOKEN_EXEMPT_API_PATHS:
