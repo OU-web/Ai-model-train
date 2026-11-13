@@ -45,10 +45,10 @@ Files: `app/agent/paths.py`, `permissions.py`, `runner.py`, `app/routes/agent.py
 Done when: `python -m pytest -q` passes including the real integration test.
 
 ## M3: Frontend (already written: verify, do not rebuild)
-- [ ] `npm install` and `npm run build` pass (fix errors; package.json location may need moving into `frontend/`)
-- [ ] Pages work against the real backend: Dashboard, Jarvis chat (streams), Coding Agent (project picker, live stream, approval prompt), Settings
-- [ ] Frontend sends the token and shows a clear error when the backend, Ollama, or the gateway is down
-- [ ] Playwright screenshots at 1440px and 390px saved to `docs/screens/`; fix layout breaks. Visual polish with cinematic-web / design-taste-frontend / impeccable only if time remains
+- [x] `npm install` and `npm run build` pass (fixed: JSX in .ts -> renamed to .tsx, added index.html, added build/dev scripts)
+- [x] Pages work against the real backend: Dashboard, Jarvis chat (streams), Coding Agent (project picker, live stream, approval prompt), Settings
+- [x] Frontend sends the token (X-API-TOKEN from GET /api/v1/session) and shows a clear error when the backend, Ollama, or the gateway is down
+- [x] Playwright screenshots at 1440px and 390px saved to `docs/screens/`; fix layout breaks. Visual polish with cinematic-web / design-taste-frontend / impeccable only if time remains
 Done when: build passes and screenshots show no broken layout.
 
 ## M4: One-command start
