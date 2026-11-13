@@ -28,10 +28,10 @@ Cleanup+M1 fix 20 min | M2 60 min | M3 35 min | M4 25 min | M5 25 min | final en
 - [x] qwen3:8b loaded on GPU (about 5.5 GB VRAM)
 
 ## M1-fix: finish backend core (5 tests exist and pass)
-- [ ] Add `pytest.ini` with `asyncio_default_fixture_loop_scope = function`
-- [ ] Confirm token + Origin middleware exists and covers every /api route; add `tests/test_auth.py`: no token -> 401/403, wrong token -> 401/403, bad Origin -> 403, valid token -> 200
-- [ ] Replace word-matching in `test_no_cloud_imports` with an AST import check (jarvis route, jarvis service and ollama_client must not import `claude_agent_sdk`, `anthropic`, or the agent package) and a check that they contain no gateway URL/port
-- [ ] Tests: settings route returns masked secrets only; metrics route works with no GPU (null-safe)
+- [x] Add `pytest.ini` with `asyncio_default_fixture_loop_scope = function`
+- [x] Confirm token + Origin middleware exists and covers every /api route; add `tests/test_auth.py`: no token -> 401/403, wrong token -> 401/403, bad Origin -> 403, valid token -> 200
+- [x] Replace word-matching in `test_no_cloud_imports` with an AST import check (jarvis route, jarvis service and ollama_client must not import `claude_agent_sdk`, `anthropic`, or the agent package) and a check that they contain no gateway URL/port
+- [x] Tests: settings route returns masked secrets only; metrics route works with no GPU (null-safe)
 Done when: `python -m pytest -q` passes with no warnings about loop scope.
 
 ## M2: Real coding agent
