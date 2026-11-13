@@ -179,7 +179,7 @@ class JarvisService:
             }
 
     async def shutdown(self) -> None:
-        await ollama_client.aclose()
+        await ollama_client_module.ollama_client.aclose()
 
 
 jarvis = JarvisService()

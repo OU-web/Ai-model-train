@@ -6,7 +6,7 @@ export default defineConfig({
   root: "frontend",
   publicDir: "public",
   server: {
-    port: 3000,
+    port: 5173,
     strictPort: true,
     proxy: {
       "/api": {

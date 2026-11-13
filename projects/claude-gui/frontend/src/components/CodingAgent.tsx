@@ -1,44 +1,129 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { api } from "../lib/api";
-import { useStatus } from "../lib/store";
+
+interface Project {
+  name: string;
+  type: string;
+}
+
+interface AgentEvent {
+  type:
+    | "task_started"
+    | "assistant_text"
+    | "thinking"
+    | "tool_use"
+    | "tool_result"
+    | "approval_request"
+    | "tool_denied"
+    | "task_completed"
+    | "task_failed"
+    | "ping";
+  content?: string;
+  tool_name?: string;
+  command?: string;
+  description?: string;
+  output?: string;
+  error?: string;
+  task_id?: string;
+  tool_use_id?: string;
+}
 
 export function CodingAgent() {
   const [prompt, setPrompt] = useState("");
   const [project, setProject] = useState("claude-gui");
-  const [maxTurns, setMaxTurns] = useState(1);
+  const [maxTurns, setMaxTurns] = useState(20);
   const [taskId, setTaskId] = useState<string | null>(null);
-  const [task, setTask] = useState<any>(null);
+  const [taskStatus, setTaskStatus] = useState<string | null>(null);
+  const [events, setEvents] = useState<AgentEvent[]>([]);
+  const [approval, setApproval] = useState<{
+    tool_use_id: string;
+    tool_name: string;
+    command: string;
+    description: string;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [status] = useStatus();
+  const [projects, setProjects] = useState<Project[]>([]);
+  const streamRef = useRef<AbortController | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
 
-  async function poll(id: string) {
-    const t = await api.getTask(id);
-    setTask(t);
-    if (t.status === "pending" || t.status === "running") {
-      setTimeout(() => poll(id), 800);
+  useEffect(() => {
+    // Load available projects from backend
+    fetch("/api/v1/projects")
+      .then((r) => r.json())
+      .then((data) => setProjects(data.projects || []))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }
+  }, [events, approval]);
 
   async function submit() {
     const text = prompt.trim();
     if (!text || busy) return;
     setError(null);
     setBusy(true);
-    setTask(null);
+    setTaskId(null);
+    setTaskStatus(null);
+    setEvents([]);
+    setApproval(null);
     try {
       const res = await api.submitTask({
         prompt: text,
-        project: project || null,
+        project,
         max_turns: maxTurns,
       });
       setTaskId(res.task_id);
+      setTaskStatus(res.status);
       setPrompt("");
-      poll(res.task_id);
+      startStreaming(res.task_id);
     } catch (e: any) {
       setError(e.message);
     } finally {
       setBusy(false);
+    }
+  }
+
+  function startStreaming(id: string) {
+    // Cancel any existing stream
+    streamRef.current?.abort();
+    const controller = new AbortController();
+    streamRef.current = controller;
+
+    api.streamTask(id, {
+      onEvent: (ev: AgentEvent) => {
+        setEvents((prev) => [...prev, ev]);
+        if (ev.type === "task_completed" || ev.type === "task_failed") {
+          setTaskStatus(ev.type === "task_completed" ? "completed" : "failed");
+        } else if (ev.type === "approval_request") {
+          setApproval({
+            tool_use_id: ev.tool_use_id!,
+            tool_name: ev.tool_name || "",
+            command: ev.command || "",
+            description: ev.description || "",
+          });
+        }
+      },
+      onError: (err: Error) => {
+        setError(err.message);
+      },
+    });
+  }
+
+  async function approve(decision: "allow" | "deny") {
+    if (!approval) return;
+    try {
+      await api.approve({
+        task_id: taskId!,
+        tool_use_id: approval.tool_use_id,
+        decision,
+      });
+      setApproval(null);
+    } catch (e: any) {
+      setError(e.message);
     }
   }
 
@@ -48,24 +133,30 @@ export function CodingAgent() {
         <div>
           <h1>Coding Agent</h1>
           <div className="sub">
-            Provider: claude-agent-sdk · model resolved by SDK · max_turns: {maxTurns}
+            Submit tasks · watch live events · approve commands
           </div>
         </div>
         <div className="status-row">
-          <span className={`dot ${status?.coding_agent.available ? "ok" : "err"}`} />
-          <span>{status?.coding_agent.available ? "SDK ready" : "SDK offline"}</span>
+          <span className={`dot ${"ok"}`} />
+          <span>Ready</span>
         </div>
       </header>
 
+      {/* Task submission form */}
       <div className="card">
         <div className="card-title">New task</div>
         <div className="field">
           <label>Project</label>
-          <input
+          <select
             value={project}
             onChange={(e) => setProject(e.target.value)}
-            placeholder="claude-gui"
-          />
+          >
+            {projects.map((p) => (
+              <option key={p.name} value={p.name}>
+                {p.name} ({p.type})
+              </option>
+            ))}
+          </select>
         </div>
         <div className="field">
           <label>Task</label>
@@ -82,9 +173,11 @@ export function CodingAgent() {
             <input
               type="number"
               min={1}
-              max={20}
+              max={100}
               value={maxTurns}
-              onChange={(e) => setMaxTurns(parseInt(e.target.value, 10) || 1)}
+              onChange={(e) =>
+                setMaxTurns(parseInt(e.target.value, 10) || 20)
+              }
             />
           </div>
           <div className="field actions">
@@ -93,32 +186,107 @@ export function CodingAgent() {
             </button>
           </div>
         </div>
-        <div className="hint">
-          Tools are disabled by default (allowed_tools=[]).  Provider and model
-          are not modified by this UI.
-        </div>
       </div>
+
+      {/* Approval prompt */}
+      {approval && (
+        <div className="card card-approval">
+          <div className="card-title">
+            ⚠️ Approval required: <strong>{approval.tool_name}</strong>
+          </div>
+          <pre className="command-block">{approval.command}</pre>
+          {approval.description && (
+            <div className="muted">{approval.description}</div>
+          )}
+          <div className="field-row" style={{ marginTop: 12 }}>
+            <button className="btn btn-danger" onClick={() => approve("deny")}>
+              Deny
+            </button>
+            <button className="btn" onClick={() => approve("allow")}>
+              Allow
+            </button>
+          </div>
+        </div>
+      )}
 
       {error && <div className="banner err">{error}</div>}
 
-      {task && (
+      {/* Live event stream */}
+      {events.length > 0 && (
         <div className="card">
           <div className="card-title">
-            Task {taskId} · <span className={`pill ${task.status === "completed" ? "ok" : task.status === "failed" ? "err" : ""}`}>{task.status}</span>
+            Task {taskId} ·{" "}
+            <span
+              className={`pill ${
+                taskStatus === "completed"
+                  ? "ok"
+                  : taskStatus === "failed"
+                  ? "err"
+                  : ""
+              }`}
+            >
+              {taskStatus || "running"}
+            </span>
           </div>
-          {task.status === "failed" && task.error && (
-            <div className="banner err">{task.error}</div>
-          )}
-          {task.output && (
-            <pre className="output">{task.output}</pre>
-          )}
-          {task.status === "pending" && <div className="muted">Queued…</div>}
-          {task.status === "running" && <div className="muted pulse">Running…</div>}
-          {task.status === "completed" && !task.output && (
-            <div className="muted">Completed with no output.</div>
+          <div className="event-stream" ref={scrollRef}>
+            {events.map((ev, i) => (
+              <EventRow key={i} ev={ev} />
+            ))}
+          </div>
+          {taskStatus === "failed" && events[events.length - 1]?.error && (
+            <div className="banner err">{events[events.length - 1].error}</div>
           )}
         </div>
       )}
+
+      {!taskId && !busy && (
+        <div className="hint" style={{ marginTop: 8 }}>
+          Submit a task to see live events here. Events include: thinking,{" "}
+          assistant_text, tool_use, tool_result, approval_request, etc.
+        </div>
+      )}
+    </div>
+  );
+}
+
+function EventRow({ ev }: { ev: AgentEvent }) {
+  const iconMap: Record<string, string> = {
+    task_started: "▶",
+    assistant_text: "💬",
+    thinking: "🧠",
+    tool_use: "🔧",
+    tool_result: "✅",
+    approval_request: "⚠️",
+    tool_denied: "🚫",
+    task_completed: "✓",
+    task_failed: "✗",
+    ping: "•",
+  };
+
+  const colorMap: Record<string, string> = {
+    task_started: "#4a9eff",
+    assistant_text: "#fff",
+    thinking: "#888",
+    tool_use: "#ffb347",
+    tool_result: "#7bed9f",
+    approval_request: "#ff6b6b",
+    tool_denied: "#ff4757",
+    task_completed: "#2ed573",
+    task_failed: "#ff4757",
+    ping: "#555",
+  };
+
+  return (
+    <div
+      className="event-row"
+      style={{ borderLeft: `3px solid ${colorMap[ev.type] || "#666"}`, paddingLeft: 8, marginBottom: 6 }}
+    >
+      <span className="event-icon">{iconMap[ev.type] || "•"}</span>
+      <span className="event-type" style={{ color: colorMap[ev.type] || "#666" }}>
+        {ev.type}
+      </span>
+      {ev.content && <span className="event-content">{ev.content}</span>}
+      {ev.output && <pre className="event-output">{ev.output}</pre>}
     </div>
   );
 }
