@@ -121,6 +121,49 @@ export interface CodingAgentTaskResponse {
 }
 
 export const api = {
+  /** Stream coding agent events via SSE */
+  streamTask: async (taskId: string, handlers: {
+    onEvent: (ev: any) => void;
+    onError: (err: Error) => void;
+  }) => {
+    const token = await getToken();
+    if (!token) {
+      handlers.onError(new Error("Backend unavailable: could not retrieve API token"));
+      return;
+    }
+    const resp = await fetch(`${BASE}/coding-agent/stream/${taskId}`, {
+      headers: {
+        "X-API-TOKEN": token,
+      },
+    });
+    if (!resp.ok || !resp.body) {
+      const txt = await resp.text();
+      handlers.onError(new Error(txt || `HTTP ${resp.status}`));
+      return;
+    }
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          if (!line.startsWith("data: ")) continue;
+          try {
+            const ev = JSON.parse(line.slice(6));
+            handlers.onEvent(ev);
+          } catch { /* ignore malformed */ }
+        }
+      }
+    } catch (e) {
+      handlers.onError(e as Error);
+    }
+  },
   health: () => request<Health>("/health"),
   status: () => request<Status>("/status"),
   system: () => request<Status["system"]>("/system"),
@@ -130,6 +173,8 @@ export const api = {
   updateSettings: (body: Partial<Settings>) => request<Settings>("/settings", { method: "POST", body: JSON.stringify(body) }),
   submitTask: (body: CodingAgentTaskRequest) =>
     request<CodingAgentTaskResponse>("/coding-agent/task", { method: "POST", body: JSON.stringify(body) }),
+  approve: (body: {task_id:string; tool_use_id:string; decision:"allow"|"deny"}) =>
+    request<any>("/coding-agent/approve", { method: "POST", body: JSON.stringify(body) }),
   getTask: (id: string) => request<CodingAgentTaskResponse>(`/coding-agent/task/${id}`),
   /** Streams a Jarvis reply.  Calls onDelta for each text token, onThinking for
    *  reasoning tokens, and finally onSuccess with the new conversation state. */
@@ -182,7 +227,7 @@ export const api = {
             const ev = JSON.parse(line);
             if (ev.type === "delta") opts.onDelta(ev.content || "");
             else if (ev.type === "thinking") opts.onThinking(ev.content || "");
-            else if (ev.type === "state") opts onSuccess(ev.state);
+            else if (ev.type === "state") opts.onSuccess(ev.state);
           } catch { /* ignore malformed lines */ }
         }
       }

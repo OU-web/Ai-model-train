@@ -1,10 +1,10 @@
 import React from "react";
 import { StoreProvider, useStatus } from "../lib/store";
-import { Dashboard } from "../views/Dashboard";
-import { Projects } from "../views/Projects";
-import { CodingAgent } from "../views/CodingAgent";
-import { Jarvis } from "../views/Jarvis";
-import { Settings } from "../views/Settings";
+import { Dashboard } from "./Dashboard";
+import { Projects } from "./Projects";
+import { CodingAgent } from "./CodingAgent";
+import { ChatPanel } from "./ChatPanel";
+import { Settings } from "./Settings";
 
 type View = "dashboard" | "projects" | "agent" | "jarvis" | "settings";
 
@@ -58,7 +58,7 @@ function ShellInner() {
         {view === "dashboard" && <Dashboard onNavigate={setView} />}
         {view === "projects" && <Projects />}
         {view === "agent" && <CodingAgent />}
-        {view === "jarvis" && <Jarvis />}
+        {view === "jarvis" && <ChatPanel />}
         {view === "settings" && <Settings />}
       </main>
     </div>
