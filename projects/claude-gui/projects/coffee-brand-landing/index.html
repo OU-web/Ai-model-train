@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Artisan Coffee — Experience the Bloom</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <main>
+        <!-- Hero Section with Three.js WebGL Canvas -->
+        <section id="hero">
+            <div id="webgl-container"></div>
+            <div class="hero-content">
+                <span class="hero-eyebrow">Single Origin &amp; Micro-Lot</span>
+                <h1 class="hero-title">Experience<br>the <span class="accent">Bloom</span>.</h1>
+                <p class="hero-subtitle">Where patience meets precision. Every cup begins with a moment of transformation.</p>
+                <a href="#process" class="scroll-indicator" aria-label="Scroll to learn about the process">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                        <path d="M12 5v14M19 12l-7 7-7-7"/>
+                    </svg>
+                </a>
+            </div>
+        </section>
+
+        <!-- Process Section - Signature Moment -->
+        <section id="process">
+            <div class="pin-container">
+                <div class="process-header">
+                    <span class="section-eyebrow">Extraction Craft</span>
+                    <h2 class="section-title">The Art of <span class="accent">Brewing</span></h2>
+                    <p class="section-subtitle">Three stages of mindful extraction</p>
+                </div>
+
+                <div class="process-stages">
+                    <div class="bloom-stage active" data-stage="1">
+                        <div class="bloom-visual">
+                            <img src="https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?auto=format&fit=crop&w=800&q=80" alt="Pour over coffee blooming" loading="lazy">
+                        </div>
+                        <div class="bloom-text">
+                            <h3>01. The Bloom</h3>
+                            <p>Hot water meets fresh grounds. CO₂ releases, creating the signature bubbling crust — the true marker of freshness and origin character.</p>
+                        </div>
+                    </div>
+
+                    <div class="bloom-stage" data-stage="2">
+                        <div class="bloom-visual">
+                            <img src="https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=800&q=80" alt="Coffee extraction pour" loading="lazy">
+                        </div>
+                        <div class="bloom-text">
+                            <h3>02. The Extraction</h3>
+                            <p>Controlled circular pours draw out delicate volatile aromatics, balanced acidity, and rich sugars in perfect harmony.</p>
+                        </div>
+                    </div>
+
+                    <div class="bloom-stage" data-stage="3">
+                        <div class="bloom-visual">
+                            <img src="https://images.unsplash.com/photo-1511920170033-f8396924c348?auto=format&fit=crop&w=800&q=80" alt="Finished brewed coffee in cup" loading="lazy">
+                        </div>
+                        <div class="bloom-text">
+                            <h3>03. The Result</h3>
+                            <p>A crystal-clear cup that tells the story of its soil, altitude, and producer. Clean finish with lingering sweetness.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Origin Section -->
+        <section id="origin">
+            <div class="origin-header">
+                <span class="section-eyebrow">Global Terroir</span>
+                <h2 class="section-title">From <span class="accent">Origin</span></h2>
+                <p class="section-subtitle">Trace the journey from high-altitude farms</p>
+            </div>
+
+            <div class="origin-track-wrapper">
+                <div class="origin-track" id="origin-track">
+                    <article class="origin-card">
+                        <div class="origin-image-wrap">
+                            <img src="https://images.unsplash.com/photo-1511537190424-bbbab8295eb6?auto=format&fit=crop&w=600&q=80" alt="Ethiopia Coffee" loading="lazy">
+                            <span class="origin-badge">Ethiopia</span>
+                        </div>
+                        <div class="card-content">
+                            <h3>Yirgacheffe</h3>
+                            <p>Floral, tea-like, with bright citrus notes. Grown at 1,900m in the birthplace of Arabica.</p>
+                            <span class="tasting-notes">Jasmine · Lemon · Bergamot</span>
+                        </div>
+                    </article>
+
+                    <article class="origin-card">
+                        <div class="origin-image-wrap">
+                            <img src="https://images.unsplash.com/photo-1447933601403-0c6688de566e?auto=format&fit=crop&w=600&q=80" alt="Colombia Coffee" loading="lazy">
+                            <span class="origin-badge">Colombia</span>
+                        </div>
+                        <div class="card-content">
+                            <h3>Huila Supremo</h3>
+                            <p>Classic balance with caramel sweetness. Volcanic soil and consistent microclimates.</p>
+                            <span class="tasting-notes">Caramel · Red Apple · Milk Chocolate</span>
+                        </div>
+                    </article>
+
+                    <article class="origin-card">
+                        <div class="origin-image-wrap">
+                            <img src="https://images.unsplash.com/photo-1507133754641-44e23116fc53?auto=format&fit=crop&w=600&q=80" alt="Guatemala Coffee" loading="lazy">
+                            <span class="origin-badge">Guatemala</span>
+                        </div>
+                        <div class="card-content">
+                            <h3>Antigua</h3>
+                            <p>Full-bodied with spice complexity. Three majestic volcanoes shelter these shade-grown plants.</p>
+                            <span class="tasting-notes">Cinnamon · Dark Chocolate · Orange Peel</span>
+                        </div>
+                    </article>
+
+                    <article class="origin-card">
+                        <div class="origin-image-wrap">
+                            <img src="https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?auto=format&fit=crop&w=600&q=80" alt="Kenya Coffee" loading="lazy">
+                            <span class="origin-badge">Kenya</span>
+                        </div>
+                        <div class="card-content">
+                            <h3>Nyeri AA</h3>
+                            <p>Vibrant acidity and blackcurrant intensity. Wet processed at high altitude near Mt. Kenya.</p>
+                            <span class="tasting-notes">Blackcurrant · Tomato · Grapefruit</span>
+                        </div>
+                    </article>
+
+                    <article class="origin-card">
+                        <div class="origin-image-wrap">
+                            <img src="https://images.unsplash.com/photo-1511920170033-f8396924c348?auto=format&fit=crop&w=600&q=80" alt="Brazil Coffee" loading="lazy">
+                            <span class="origin-badge">Brazil</span>
+                        </div>
+                        <div class="card-content">
+                            <h3>Cerrado Natural</h3>
+                            <p>Nutty, low acidity, heavy body. Sun-dried natural process on the vast Cerrado plateau.</p>
+                            <span class="tasting-notes">Hazelnut · Cocoa · Dried Cherry</span>
+                        </div>
+                    </article>
+                </div>
+            </div>
+            <div class="scroll-hint">Drag or Scroll Horizontally →</div>
+        </section>
+
+        <!-- Shop / CTA Section -->
+        <section id="shop">
+            <div class="shop-content">
+                <span class="section-eyebrow">Freshly Roasted</span>
+                <h2 class="section-title">Bring It <span class="accent">Home</span></h2>
+                <p class="shop-tagline">Roasted weekly in small batches. Shipped within 24 hours.</p>
+
+                <div class="product-grid">
+                    <article class="product-card">
+                        <div class="product-badge">Seasonal Micro-Lot</div>
+                        <h3>Ethiopia Worka</h3>
+                        <p class="product-desc">Washed process. Sparkling peach iced tea notes with delicate floral aroma.</p>
+                        <div class="product-price">$22 / 250g</div>
+                        <button class="btn btn-primary">Add to Bag</button>
+                    </article>
+
+                    <article class="product-card featured">
+                        <div class="product-badge">Signature House Blend</div>
+                        <h3>The Anchor</h3>
+                        <p class="product-desc">Our year-round benchmark. Rich dark chocolate, roasted almond, and cane sugar.</p>
+                        <div class="product-price">$19 / 250g</div>
+                        <button class="btn btn-primary">Add to Bag</button>
+                    </article>
+
+                    <article class="product-card">
+                        <div class="product-badge">Decaf Processed</div>
+                        <h3>Mountain Water</h3>
+                        <p class="product-desc">Chemical-free decaffeination preserving full origin sweetness and body.</p>
+                        <div class="product-price">$21 / 250g</div>
+                        <button class="btn btn-primary">Add to Bag</button>
+                    </article>
+                </div>
+
+                <p class="shop-note">Subscribe for 15% off and complimentary shipping on every recurring delivery.</p>
+            </div>
+        </section>
+    </main>
+
+    <footer>
+        <p>© 2026 Artisan Coffee Co. Roasted with intention.</p>
+    </footer>
+
+    <div class="scroll-progress" id="progress-bar"></div>
+
+    <script type="module" src="main.js"></script>
+</body>
+</html>

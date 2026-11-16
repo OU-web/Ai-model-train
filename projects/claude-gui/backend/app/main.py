@@ -88,8 +88,8 @@ app.add_middleware(APIAuthMiddleware)
 
 # Routers
 app.include_router(health.router)
-app.include_router(ollama.router)
 app.include_router(jarvis.router)
+app.include_router(ollama.router)
 app.include_router(agent.router)
 app.include_router(settings.router)
 app.include_router(projects.router)

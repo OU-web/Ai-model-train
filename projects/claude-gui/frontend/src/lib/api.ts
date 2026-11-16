@@ -19,7 +19,7 @@ async function _fetchToken(): Promise<string | null> {
   }
 }
 
-function getToken(): Promise<string | null> {
+export function getToken(): Promise<string | null> {
   if (_tokenPromise === null) _tokenPromise = _fetchToken();
   return _tokenPromise;
 }
@@ -120,7 +120,16 @@ export interface CodingAgentTaskResponse {
   error: string | null;
 }
 
+export interface Project {
+  name: string;
+  type: string;
+  last_modified: string;
+}
+
 export const api = {
+  /** Fetch the workspace project list with token auth. */
+  getProjects: () =>
+    request<{ projects: Project[] }>("/projects"),
   /** Stream coding agent events via SSE */
   streamTask: async (taskId: string, handlers: {
     onEvent: (ev: any) => void;

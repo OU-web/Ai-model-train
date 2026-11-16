@@ -82,6 +82,13 @@ class JarvisChatRequest(BaseModel):
     stream: bool = True
 
 
+class JarvisUploadResponse(BaseModel):
+    file_id: str
+    filename: str
+    content_type: str
+    size: int
+
+
 class JarvisMessage(BaseModel):
     role: str  # "user" | "assistant"
     content: str
