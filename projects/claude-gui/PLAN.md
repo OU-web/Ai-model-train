@@ -52,8 +52,8 @@ Done when: `python -m pytest -q` passes including the real integration test.
 Done when: build passes and screenshots show no broken layout.
 
 ## M4: One-command start
-- [ ] `start.ps1` launches backend + frontend and prints the URL; `stop.ps1` stops both
-- [ ] README: install, `.env` setup, start, troubleshooting (Ollama down, gateway down, GPU memory)
+- [x] `start.ps1` launches backend + frontend and prints the URL; `stop.ps1` stops both
+- [x] README: install, `.env` setup, start, troubleshooting (Ollama down, gateway down, GPU memory)
 Done when: a fresh terminal -> `./start.ps1` -> GUI loads -> chat and agent both work.
 
 ## M5: Jarvis hardening
