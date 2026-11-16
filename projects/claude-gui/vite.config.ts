@@ -17,11 +17,12 @@ export default defineConfig({
         // set it when the browser did not send one -- never override an
         // Origin the browser actually shipped.
         configure(proxy) {
-          proxy.on("proxyReq", (proxyReq) => {
-            if (!proxyReq.getHeader("origin")) {
-              proxyReq.setHeader("origin", "http://localhost:5173");
-            }
-          });
+          proxy.on('proxyReq', (proxyReq) => {
+  const site = proxyReq.getHeader('sec-fetch-site');
+  if (!proxyReq.getHeader('origin') && (!site || site === 'same-origin')) {
+    proxyReq.setHeader('Origin', 'http://localhost:5173');
+  }
+});
         },
       },
     },
