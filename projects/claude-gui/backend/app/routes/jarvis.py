@@ -11,7 +11,10 @@ import asyncio
 import json
 import logging
 
-from fastapi import APIRouter, HTTPException
+import uuid
+from pathlib import Path
+
+from fastapi import APIRouter, HTTPException, UploadFile, File
 from fastapi.responses import StreamingResponse
 
 from app.models.schemas import (
@@ -19,6 +22,7 @@ from app.models.schemas import (
     JarvisClearResponse,
     JarvisConversationState,
     JarvisModelListResponse,
+    JarvisUploadResponse,
 )
 from app.services.ollama_client import OllamaError
 from app.services.jarvis import jarvis
@@ -44,6 +48,36 @@ async def jarvis_chat(request: JarvisChatRequest):
         yield json.dumps({"type": "state", "state": state.model_dump()}) + "\n"
 
     return StreamingResponse(event_stream(), media_type="application/x-ndjson")
+
+
+# File upload directory
+UPLOAD_DIR = Path(__file__).resolve().parents[2] / "data" / "uploads"
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+
+
+@router.post("/upload", response_model=JarvisUploadResponse)
+async def upload_file(file: UploadFile = File(...)):
+    """Upload a file for use in conversation."""
+    if not file.filename:
+        raise HTTPException(status_code=400, detail="No filename provided")
+
+    file_id = uuid.uuid4().hex[:16]
+    # Sanitize filename
+    safe_filename = Path(file.filename).name
+    ext = Path(safe_filename).suffix
+    save_name = f"{file_id}{ext}"
+    save_path = UPLOAD_DIR / save_name
+
+    content = await file.read()
+    size = len(content)
+    save_path.write_bytes(content)
+
+    return JarvisUploadResponse(
+        file_id=file_id,
+        filename=safe_filename,
+        content_type=file.content_type or "application/octet-stream",
+        size=size,
+    )
 
 
 @router.get("/state/{conversation_id}", response_model=JarvisConversationState)

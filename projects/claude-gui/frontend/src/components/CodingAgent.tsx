@@ -1,9 +1,38 @@
 import React, { useState, useEffect, useRef } from "react";
-import { api } from "../lib/api";
+import { api, getToken } from "../lib/api";
+import {
+  Play,
+  Loader2,
+  AlertTriangle,
+  X,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Terminal,
+  MessageSquare,
+  Brain,
+  Wrench,
+  CheckCircle,
+  XCircle,
+  AlertCircle,
+  Zap,
+  Clock,
+  Paperclip,
+  Image,
+  FileText,
+} from "lucide-react";
 
 interface Project {
   name: string;
   type: string;
+  last_modified: string;
+}
+
+interface UploadedFile {
+  file_id: string;
+  filename: string;
+  content_type: string;
+  size: number;
 }
 
 interface AgentEvent {
@@ -26,14 +55,63 @@ interface AgentEvent {
   error?: string;
   task_id?: string;
   tool_use_id?: string;
+  turn?: number;
 }
 
-export function CodingAgent() {
+interface ApprovalModalProps {
+  approval: {
+    tool_use_id: string;
+    tool_name: string;
+    command: string;
+    description: string;
+  };
+  onApprove: (decision: "allow" | "deny") => void;
+}
+
+function ApprovalModal({ approval, onApprove }: ApprovalModalProps) {
+  return (
+    <div className="modal-overlay" onClick={() => onApprove("deny")}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-header">
+          <div className="modal-title">
+            <AlertTriangle className="nav-icon" style={{ color: "var(--warn)" }} />
+            Approval required: {approval.tool_name}
+          </div>
+        </div>
+        <div className="modal-body">
+          <div style={{ marginBottom: 12 }}>
+            <span className="stat-label">Command</span>
+            <pre className="command-block" style={{ marginTop: 8 }}>{approval.command}</pre>
+          </div>
+          {approval.description && (
+            <div style={{ color: "var(--text-2)", fontSize: 13, lineHeight: 1.5 }}>
+              {approval.description}
+            </div>
+          )}
+        </div>
+        <div className="modal-footer">
+          <button className="btn-secondary" onClick={() => onApprove("deny")}>
+            <X className="nav-icon" />
+            Deny
+          </button>
+          <button className="btn" onClick={() => onApprove("allow")} autoFocus>
+            <Check className="nav-icon" />
+            Allow
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function CodingAgent({ initialProject }: { initialProject?: string } = {}) {
   const [prompt, setPrompt] = useState("");
-  const [project, setProject] = useState("claude-gui");
+  const [project, setProject] = useState<string | undefined>(undefined);
   const [maxTurns, setMaxTurns] = useState(20);
   const [taskId, setTaskId] = useState<string | null>(null);
   const [taskStatus, setTaskStatus] = useState<string | null>(null);
+  const [turnCount, setTurnCount] = useState(0);
+  const [elapsed, setElapsed] = useState(0);
   const [events, setEvents] = useState<AgentEvent[]>([]);
   const [approval, setApproval] = useState<{
     tool_use_id: string;
@@ -44,15 +122,68 @@ export function CodingAgent() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
+  const [projectsLoading, setProjectsLoading] = useState(true);
+  const [projectsError, setProjectsError] = useState<string | null>(null);
   const streamRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const elapsedIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const [expandedEvents, setExpandedEvents] = useState<Set<number>>(new Set());
+  const [attachments, setAttachments] = useState<UploadedFile[]>([]);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
+  async function handleFileUpload(file: File): Promise<UploadedFile> {
+    const token = await getToken();
+    if (!token) throw new Error("No API token available");
+    const formData = new FormData();
+    formData.append("file", file);
+    const resp = await fetch("/api/v1/jarvis/upload", {
+      method: "POST",
+      headers: { "X-API-TOKEN": token },
+      body: formData,
+    });
+    if (!resp.ok) {
+      const err = await resp.text();
+      throw new Error(err || `HTTP ${resp.status}`);
+    }
+    return resp.json();
+  }
+
+  async function onFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = e.target.files;
+    if (!files) return;
+    for (const file of Array.from(files)) {
+      try {
+        const uploaded = await handleFileUpload(file);
+        setAttachments((prev) => [...prev, uploaded]);
+      } catch (e: any) {
+        setError(`Upload failed: ${e.message}`);
+      }
+    }
+    if (e.target) e.target.value = "";
+  }
+
+  function removeAttachment(fileId: string) {
+    setAttachments((prev) => prev.filter((f) => f.file_id !== fileId));
+  }
+
+  // Load projects from backend using api client (with token)
   useEffect(() => {
-    // Load available projects from backend
-    fetch("/api/v1/projects")
-      .then((r) => r.json())
-      .then((data) => setProjects(data.projects || []))
-      .catch(() => {});
+    setProjectsLoading(true);
+    api.getProjects()
+      .then((data) => {
+        const list = data?.projects || [];
+        setProjects(list);
+        if (list.length > 0) {
+          if (initialProject) {
+            const found = list.find((p: any) => p.name === initialProject);
+            setProject(found ? found.name : list[0].name);
+          } else if (!project) {
+            setProject(list[0].name);
+          }
+        }
+      })
+      .catch((e: Error) => setProjectsError(e.message))
+      .finally(() => setProjectsLoading(false));
   }, []);
 
   useEffect(() => {
@@ -61,24 +192,44 @@ export function CodingAgent() {
     }
   }, [events, approval]);
 
+  // Elapsed timer
+  useEffect(() => {
+    if (taskStatus === "running") {
+      elapsedIntervalRef.current = setInterval(() => setElapsed((e) => e + 1), 1000);
+    } else {
+      if (elapsedIntervalRef.current) clearInterval(elapsedIntervalRef.current);
+    }
+    return () => {
+      if (elapsedIntervalRef.current) clearInterval(elapsedIntervalRef.current);
+    };
+  }, [taskStatus]);
+
   async function submit() {
     const text = prompt.trim();
-    if (!text || busy) return;
+    if (!text && attachments.length === 0) return;
+    if (busy) return;
     setError(null);
     setBusy(true);
     setTaskId(null);
     setTaskStatus(null);
     setEvents([]);
     setApproval(null);
+    setTurnCount(0);
+    setElapsed(0);
+    const attachmentText = attachments.length > 0
+      ? "\n\n[Attached files: " + attachments.map((a) => a.filename).join(", ") + "]"
+      : "";
+    const fullPrompt = text + attachmentText;
     try {
       const res = await api.submitTask({
-        prompt: text,
+        prompt: fullPrompt,
         project,
         max_turns: maxTurns,
       });
       setTaskId(res.task_id);
       setTaskStatus(res.status);
       setPrompt("");
+      setAttachments([]);
       startStreaming(res.task_id);
     } catch (e: any) {
       setError(e.message);
@@ -88,7 +239,6 @@ export function CodingAgent() {
   }
 
   function startStreaming(id: string) {
-    // Cancel any existing stream
     streamRef.current?.abort();
     const controller = new AbortController();
     streamRef.current = controller;
@@ -106,6 +256,7 @@ export function CodingAgent() {
             description: ev.description || "",
           });
         }
+        if (ev.turn) setTurnCount(ev.turn);
       },
       onError: (err: Error) => {
         setError(err.message);
@@ -114,10 +265,10 @@ export function CodingAgent() {
   }
 
   async function approve(decision: "allow" | "deny") {
-    if (!approval) return;
+    if (!approval || !taskId) return;
     try {
       await api.approve({
-        task_id: taskId!,
+        task_id: taskId,
         tool_use_id: approval.tool_use_id,
         decision,
       });
@@ -126,6 +277,38 @@ export function CodingAgent() {
       setError(e.message);
     }
   }
+
+  function formatTime(seconds: number) {
+    const m = Math.floor(seconds / 60);
+    const s = seconds % 60;
+    return `${m}:${s.toString().padStart(2, "0")}`;
+  }
+
+  const EventIcons: Record<string, React.ReactNode> = {
+    task_started: <Play className="nav-icon" style={{ color: "var(--accent)" }} />,
+    assistant_text: <MessageSquare className="nav-icon" style={{ color: "var(--text-1)" }} />,
+    thinking: <Brain className="nav-icon" style={{ color: "var(--text-3)" }} />,
+    tool_use: <Wrench className="nav-icon" style={{ color: "var(--warn)" }} />,
+    tool_result: <CheckCircle className="nav-icon" style={{ color: "var(--ok)" }} />,
+    approval_request: <AlertCircle className="nav-icon" style={{ color: "var(--bad)" }} />,
+    tool_denied: <XCircle className="nav-icon" style={{ color: "var(--bad)" }} />,
+    task_completed: <CheckCircle className="nav-icon" style={{ color: "var(--ok)" }} />,
+    task_failed: <XCircle className="nav-icon" style={{ color: "var(--bad)" }} />,
+    ping: <Zap className="nav-icon" style={{ color: "var(--text-3)" }} />,
+  };
+
+  const EventColors: Record<string, string> = {
+    task_started: "var(--accent)",
+    assistant_text: "var(--text-1)",
+    thinking: "var(--text-3)",
+    tool_use: "var(--warn)",
+    tool_result: "var(--ok)",
+    approval_request: "var(--bad)",
+    tool_denied: "var(--bad)",
+    task_completed: "var(--ok)",
+    task_failed: "var(--bad)",
+    ping: "var(--text-3)",
+  };
 
   return (
     <div className="view agent">
@@ -136,27 +319,41 @@ export function CodingAgent() {
             Submit tasks · watch live events · approve commands
           </div>
         </div>
-        <div className="status-row">
-          <span className={`dot ${"ok"}`} />
-          <span>Ready</span>
-        </div>
+        {taskId && (
+          <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+            <span className="mono" style={{ color: "var(--text-2)" }}>
+              Turn {turnCount} · {formatTime(elapsed)}
+            </span>
+          </div>
+        )}
       </header>
 
       {/* Task submission form */}
-      <div className="card">
+      <div className="card animate-fade-up">
         <div className="card-title">New task</div>
         <div className="field">
           <label>Project</label>
-          <select
-            value={project}
-            onChange={(e) => setProject(e.target.value)}
-          >
-            {projects.map((p) => (
-              <option key={p.name} value={p.name}>
-                {p.name} ({p.type})
-              </option>
-            ))}
-          </select>
+          {projectsLoading ? (
+            <div className="skeleton" style={{ height: 40 }} />
+          ) : projectsError ? (
+            <div style={{ display: "flex", alignItems: "center", gap: 8, color: "var(--bad)" }}>
+              <AlertCircle className="nav-icon" />
+              <span className="mono">{projectsError}</span>
+              <button className="btn-ghost btn-sm" onClick={() => window.location.reload()}>Retry</button>
+            </div>
+          ) : projects.length === 0 ? (
+            <select value={project} onChange={(e) => setProject(e.target.value)} disabled>
+              <option value="" disabled>No projects found</option>
+            </select>
+          ) : (
+            <select value={project} onChange={(e) => setProject(e.target.value)}>
+              {projects.map((p) => (
+                <option key={p.name} value={p.name}>
+                  {p.name} ({p.type}) — {p.last_modified}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
         <div className="field">
           <label>Task</label>
@@ -165,8 +362,26 @@ export function CodingAgent() {
             onChange={(e) => setPrompt(e.target.value)}
             placeholder="Describe what the agent should do…"
             rows={4}
+            disabled={busy}
           />
         </div>
+        {/* Attachments preview */}
+        {attachments.length > 0 && (
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, paddingBottom: 8 }}>
+            {attachments.map((a) => (
+              <div key={a.file_id} style={{ display: "flex", alignItems: "center", gap: 8, background: "var(--bg-1)", border: "1px solid var(--line)", borderRadius: "var(--r-m)", padding: "6px 10px" }}>
+                <span style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 24, height: 24, background: "var(--accent-soft)", borderRadius: "var(--r-s)", color: "var(--accent)" }}>
+                  {a.content_type.startsWith("image/") ? <Image className="nav-icon" style={{ width: 14, height: 14 }} /> : <FileText className="nav-icon" style={{ width: 14, height: 14 }} />}
+                </span>
+                <span style={{ fontSize: 12, maxWidth: 200, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{a.filename}</span>
+                <span style={{ fontSize: 11, color: "var(--text-3)" }}>{(a.size / 1024).toFixed(1)} KB</span>
+                <button onClick={() => removeAttachment(a.file_id)} style={{ background: "none", border: "none", color: "var(--text-3)", cursor: "pointer", padding: 2 }} title="Remove">
+                  <X className="nav-icon" style={{ width: 14, height: 14 }} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
         <div className="field-row">
           <div className="field">
             <label>Max turns</label>
@@ -178,115 +393,238 @@ export function CodingAgent() {
               onChange={(e) =>
                 setMaxTurns(parseInt(e.target.value, 10) || 20)
               }
+              disabled={busy}
             />
           </div>
-          <div className="field actions">
-            <button className="btn" onClick={submit} disabled={busy || !prompt.trim()}>
-              {busy ? "Running…" : "Run task"}
+          <div className="field actions" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <button className="btn" onClick={submit} disabled={busy || (!prompt.trim() && attachments.length === 0)} style={{ flex: 1 }}>
+              {busy ? (
+                <>
+                  <Loader2 className="nav-icon" style={{ animation: "spin 1s linear infinite" }} />
+                  Running…
+                </>
+              ) : (
+                <>
+                  <Play className="nav-icon" />
+                  Run task
+                </>
+              )}
+            </button>
+            <input
+              type="file"
+              ref={fileInputRef}
+              onChange={onFileSelect}
+              multiple
+              style={{ display: "none" }}
+              accept="image/*,application/pdf,text/*,application/*,.*"
+            />
+            <button
+              className="btn-ghost btn-sm"
+              title="Attach file"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={busy}
+              style={{ alignSelf: "stretch" }}
+            >
+              <Paperclip className="nav-icon" style={{ width: 14, height: 14 }} />
+              Attach files
             </button>
           </div>
         </div>
       </div>
 
-      {/* Approval prompt */}
-      {approval && (
-        <div className="card card-approval">
-          <div className="card-title">
-            ⚠️ Approval required: <strong>{approval.tool_name}</strong>
-          </div>
-          <pre className="command-block">{approval.command}</pre>
-          {approval.description && (
-            <div className="muted">{approval.description}</div>
-          )}
-          <div className="field-row" style={{ marginTop: 12 }}>
-            <button className="btn btn-danger" onClick={() => approve("deny")}>
-              Deny
-            </button>
-            <button className="btn" onClick={() => approve("allow")}>
-              Allow
-            </button>
-          </div>
-        </div>
-      )}
+      {/* Approval modal */}
+      {approval && <ApprovalModal approval={approval} onApprove={approve} />}
 
-      {error && <div className="banner err">{error}</div>}
+      {error && <div className="banner err animate-fade-up">{error}</div>}
 
       {/* Live event stream */}
       {events.length > 0 && (
-        <div className="card">
-          <div className="card-title">
-            Task {taskId} ·{" "}
-            <span
-              className={`pill ${
-                taskStatus === "completed"
-                  ? "ok"
-                  : taskStatus === "failed"
-                  ? "err"
-                  : ""
-              }`}
-            >
-              {taskStatus || "running"}
-            </span>
+        <div className="card animate-fade-up" style={{ flex: 1, minHeight: 300 }}>
+          <div className="card-title" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
+            <span>Task {taskId}</span>
+            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+              <span className="mono" style={{ color: "var(--text-2)" }}>
+                Turn {turnCount} · {formatTime(elapsed)}
+              </span>
+              <span
+                className={`pill ${
+                  taskStatus === "completed"
+                    ? "ok"
+                    : taskStatus === "failed"
+                    ? "err"
+                    : taskStatus === "running"
+                    ? "info"
+                    : ""
+                }`}
+              >
+                <span className="dot" />
+                {taskStatus || "running"}
+              </span>
+            </div>
           </div>
-          <div className="event-stream" ref={scrollRef}>
+          <div className="event-stream" ref={scrollRef} style={{ flex: 1 }}>
             {events.map((ev, i) => (
-              <EventRow key={i} ev={ev} />
+              <EventRow
+                key={i}
+                ev={ev}
+                index={i}
+                expanded={expandedEvents.has(i)}
+                onToggle={() => {
+                  setExpandedEvents((prev) => {
+                    const next = new Set(prev);
+                    if (next.has(i)) next.delete(i);
+                    else next.add(i);
+                    return next;
+                  });
+                }}
+              />
             ))}
           </div>
           {taskStatus === "failed" && events[events.length - 1]?.error && (
-            <div className="banner err">{events[events.length - 1].error}</div>
+            <div className="banner err animate-fade-up" style={{ marginTop: 12 }}>
+              {events[events.length - 1].error}
+            </div>
           )}
         </div>
       )}
 
       {!taskId && !busy && (
-        <div className="hint" style={{ marginTop: 8 }}>
-          Submit a task to see live events here. Events include: thinking,{" "}
-          assistant_text, tool_use, tool_result, approval_request, etc.
+        <div className="empty-state animate-fade-up" style={{ marginTop: 16 }}>
+          <div className="icon">
+            <Terminal className="nav-icon" style={{ width: 48, height: 48, color: "var(--text-3)" }} />
+          </div>
+          <div className="hint" style={{ maxWidth: 400 }}>
+            Submit a task to see live events here. Events include assistant text, thinking, tool calls, results, and approval requests.
+          </div>
         </div>
       )}
+
+      <style jsx>{`
+        @keyframes spin {
+          from { transform: rotate(0deg); }
+          to { transform: rotate(360deg); }
+        }
+      `}</style>
     </div>
   );
 }
 
-function EventRow({ ev }: { ev: AgentEvent }) {
-  const iconMap: Record<string, string> = {
-    task_started: "▶",
-    assistant_text: "💬",
-    thinking: "🧠",
-    tool_use: "🔧",
-    tool_result: "✅",
-    approval_request: "⚠️",
-    tool_denied: "🚫",
-    task_completed: "✓",
-    task_failed: "✗",
-    ping: "•",
+function EventRow({
+  ev,
+  index,
+  expanded,
+  onToggle,
+}: {
+  ev: AgentEvent;
+  index: number;
+  expanded: boolean;
+  onToggle: () => void;
+}) {
+  const EventIcons: Record<string, React.ReactNode> = {
+    task_started: <Play className="nav-icon" style={{ color: "var(--accent)" }} />,
+    assistant_text: <MessageSquare className="nav-icon" style={{ color: "var(--text-1)" }} />,
+    thinking: <Brain className="nav-icon" style={{ color: "var(--text-3)" }} />,
+    tool_use: <Wrench className="nav-icon" style={{ color: "var(--warn)" }} />,
+    tool_result: <CheckCircle className="nav-icon" style={{ color: "var(--ok)" }} />,
+    approval_request: <AlertCircle className="nav-icon" style={{ color: "var(--bad)" }} />,
+    tool_denied: <XCircle className="nav-icon" style={{ color: "var(--bad)" }} />,
+    task_completed: <CheckCircle className="nav-icon" style={{ color: "var(--ok)" }} />,
+    task_failed: <XCircle className="nav-icon" style={{ color: "var(--bad)" }} />,
+    ping: <Zap className="nav-icon" style={{ color: "var(--text-3)" }} />,
   };
 
-  const colorMap: Record<string, string> = {
-    task_started: "#4a9eff",
-    assistant_text: "#fff",
-    thinking: "#888",
-    tool_use: "#ffb347",
-    tool_result: "#7bed9f",
-    approval_request: "#ff6b6b",
-    tool_denied: "#ff4757",
-    task_completed: "#2ed573",
-    task_failed: "#ff4757",
-    ping: "#555",
+  const EventColors: Record<string, string> = {
+    task_started: "var(--accent)",
+    assistant_text: "var(--text-1)",
+    thinking: "var(--text-3)",
+    tool_use: "var(--warn)",
+    tool_result: "var(--ok)",
+    approval_request: "var(--bad)",
+    tool_denied: "var(--bad)",
+    task_completed: "var(--ok)",
+    task_failed: "var(--bad)",
+    ping: "var(--text-3)",
   };
+
+  const icon = EventIcons[ev.type] || <Zap className="nav-icon" style={{ color: "var(--text-3)" }} />;
+  const color = EventColors[ev.type] || "var(--text-3)";
+
+  const isToolEvent = ["tool_use", "tool_result", "approval_request", "tool_denied"].includes(ev.type);
 
   return (
     <div
-      className="event-row"
-      style={{ borderLeft: `3px solid ${colorMap[ev.type] || "#666"}`, paddingLeft: 8, marginBottom: 6 }}
+      className="event-row animate-slide-in"
+      style={{
+        borderLeft: `3px solid ${color}`,
+        paddingLeft: 12,
+        marginBottom: 8,
+      }}
     >
-      <span className="event-icon">{iconMap[ev.type] || "•"}</span>
-      <span className="event-type" style={{ color: colorMap[ev.type] || "#666" }}>
-        {ev.type}
-      </span>
-      {ev.content && <span className="event-content">{ev.content}</span>}
-      {ev.output && <pre className="event-output">{ev.output}</pre>}
+      <span className="event-icon" style={{ marginTop: 2 }}>{icon}</span>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
+          <span className="event-type" style={{ color }}>
+            {ev.type.replace(/_/g, " ")}
+          </span>
+          {ev.turn && <span className="mono" style={{ color: "var(--text-3)" }}>turn {ev.turn}</span>}
+          {isToolEvent && (
+            <button
+              className="btn-ghost btn-sm"
+              style={{ padding: "2px 8px", fontSize: 11, height: 24 }}
+              onClick={onToggle}
+              aria-expanded={expanded}
+              aria-controls={`event-detail-${index}`}
+            >
+              {expanded ? <ChevronUp className="nav-icon" style={{ width: 14, height: 14 }} /> : <ChevronDown className="nav-icon" style={{ width: 14, height: 14 }} />}
+            </button>
+          )}
+        </div>
+        {ev.content && (
+          <div className="event-content" style={{ color: "var(--text-1)", lineHeight: 1.6, whiteSpace: "pre-wrap" }}>
+            {ev.content}
+          </div>
+        )}
+        {isToolEvent && (
+          <div id={`event-detail-${index}`} style={{ overflow: "hidden" }}>
+            {expanded && (
+              <div style={{ marginTop: 8, padding: 12, background: "var(--bg-1)", border: "1px solid var(--line)", borderRadius: "var(--r-m)" }}>
+                {ev.tool_name && (
+                  <div style={{ marginBottom: 8 }}>
+                    <span className="stat-label">Tool</span>
+                    <div className="mono" style={{ color: "var(--accent)" }}>{ev.tool_name}</div>
+                  </div>
+                )}
+                {ev.command && (
+                  <div style={{ marginBottom: 8 }}>
+                    <span className="stat-label">Input</span>
+                    <pre className="command-block" style={{ marginTop: 4, maxHeight: 300, overflow: "auto" }}>
+                      {ev.command}
+                    </pre>
+                  </div>
+                )}
+                {ev.output && (
+                  <div>
+                    <span className="stat-label">Output</span>
+                    <pre className="command-block" style={{ marginTop: 4, maxHeight: 300, overflow: "auto" }}>
+                      {ev.output}
+                    </pre>
+                  </div>
+                )}
+                {ev.error && (
+                  <div className="banner err" style={{ marginTop: 8 }}>
+                    {ev.error}
+                  </div>
+                )}
+                {ev.description && (
+                  <div style={{ marginTop: 8, color: "var(--text-2)", fontSize: 12.5 }}>
+                    {ev.description}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

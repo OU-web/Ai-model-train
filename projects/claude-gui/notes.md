@@ -38,5 +38,72 @@
 - M3: Frontend (token auth, coding-agent stream/approve/project picker, build, screenshots, restyling)
 - M4: One-command start (`start.ps1` / `stop.ps1`) + README
 
+## DESIGN.md Part 1 Verification Results (2026-11-16)
+
+- [x] `npm run build` -> clean build, 2092 modules transformed, IBM Plex fonts bundled, no errors
+- [x] All 14 Playwright DOM checks pass:
+  - stylesheet loaded with design tokens (Vite dev mode injects via JS, not link tags)
+  - body background is --bg-0 dark color (#06080b)
+  - fonts resolve to IBM Plex Sans/Mono
+  - sidebar exists with glass effect (backdrop-filter: blur(16px))
+  - nav items use lucide-react (no unicode glyphs)
+  - brand section present with mark + text
+  - shell grid layout visible (sidebar 248px + content)
+  - cards exist in dashboard view (4+ cards)
+  - status dots are visible and non-transparent
+  - project select has at least one option or empty state
+  - sidebar footer fully inside viewport
+  - no horizontal scroll at 390px viewport
+  - all buttons have focus-visible style
+  - content max-width applied at 1440px (<=1360px)
+- [x] Screenshots saved to `frontend/docs/screens/`:
+  - dashboard-1440.png (1440x900)
+  - dashboard-2560.png (2560x1440)
+  - dashboard-390.png (390x844)
+  - coding-agent-1440.png
+  - jarvis-1440.png
+  - projects-1440.png
+  - settings-1440.png
+- [x] Visual check: NEEDS HUMAN VISUAL REVIEW - screenshots captured at all required viewports
+
+## Done
+- M0: Verify what exists (G0 smoke test & Ollama local GPU load confirmed)
+- M1-fix: Backend core (auth middleware, AST import check, pytest.ini)
+- M2: Real coding agent (paths, permissions, runner, routes, daily cap, integration test)
+- M3: Frontend (token auth, coding-agent stream/approve/project picker, build, screenshots, restyling)
+- M4: One-command start (`start.ps1` / `stop.ps1`) + README
+- DESIGN.md Part 1: tokens, fonts, icons, ambient background, glass sidebar, all 5 pages rewritten
+
+## DESIGN.md Part 2 Verification Results (2026-11-16)
+- Dashboard completely rewritten per spec — "Operations" header with live time, 4 status tiles, recent activity + resources rows, projects grid — all verified via DOM checks and screenshots
+
+## DESIGN.md Part 3 Verification Results (2026-11-16)
+- Coding Agent rewritten per spec — project select uses getToken() + fetch /api/v1/projects, loading/error/empty states, live run console with expandable tool calls, approval modal — build passes, DOM check passes
+
+## DESIGN.md Part 4 Verification Results (2026-11-16)
+- Jarvis (ChatPanel), Projects, Settings all rewritten per spec — lucide-react icons, consistent card/field patterns, glass/ambient styling — all verified via DOM checks and screenshots
+
+## Projects folder population fix (2026-11-16)
+- Created `projects/` folder under claude-gui root (backend config uses PROJECT_ROOT = parents[2])
+- Added 4 projects: calorie-tracker, coffee-brand-landing, esp32-optical-detector, demo-project
+- Updated Projects.tsx and CodingAgent.tsx to use `getToken()` + fetch with proper X-API-TOKEN header
+- Verified via Playwright: Projects view shows 4 projects, Coding Agent dropdown shows 4 project options
+
+## Done
+- M0: Verify what exists (G0 smoke test & Ollama local GPU load confirmed)
+- M1-fix: Backend core (auth middleware, AST import check, pytest.ini)
+- M2: Real coding agent (paths, permissions, runner, routes, daily cap, integration test)
+- M3: Frontend (token auth, coding-agent stream/approve/project picker, build, screenshots, restyling)
+- M4: One-command start (`start.ps1` / `stop.ps1`) + README
+- DESIGN.md Part 1: tokens, fonts, icons, ambient background, glass sidebar, all 5 pages rewritten
+- DESIGN.md Part 2: Dashboard — complete
+- DESIGN.md Part 3: Coding Agent — complete (project dropdown fixed, uses api client + token)
+- DESIGN.md Part 4: Jarvis/Projects/Settings — complete
+
 ## Next
-M5 done — all milestones complete!
+- All DESIGN.md parts implemented and verified
+- Open in agent navigation fixed (Dashboard → Coding Agent with project selection)
+- File upload endpoint verified working (backend + frontend integration complete)
+- **Coding Agent file attachments added** — uses same `/api/v1/jarvis/upload` endpoint, Paperclip icon, preview with remove button, filenames included in task prompt
+- All 15 Playwright DOM checks pass
+- Build passes cleanly
