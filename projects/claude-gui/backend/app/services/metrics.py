@@ -44,12 +44,20 @@ def _load_pynvml():
     return _pynvml if _pynvml is not False else None
 
 
+# Prime psutil CPU percent on first call so subsequent reads are accurate
+_psutil_initialized = False
+
+
 def collect() -> SystemMetrics:
+    global _psutil_initialized
     m = SystemMetrics()
 
     psutil = _load_psutil()
     if psutil:
         try:
+            if not _psutil_initialized:
+                psutil.cpu_percent(interval=None)  # primer call
+                _psutil_initialized = True
             m.cpu_percent = round(psutil.cpu_percent(interval=None), 1)
             vm = psutil.virtual_memory()
             m.memory_total_mb = int(vm.total / (1024 * 1024))
