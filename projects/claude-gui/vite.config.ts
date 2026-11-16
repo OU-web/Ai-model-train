@@ -12,6 +12,17 @@ export default defineConfig({
       "/api": {
         target: "http://127.0.0.1:8000",
         changeOrigin: true,
+        // Browsers omit the Origin header on same-origin GETs, but the
+        // backend requires an allowed Origin on every /api request.  Only
+        // set it when the browser did not send one -- never override an
+        // Origin the browser actually shipped.
+        configure(proxy) {
+          proxy.on("proxyReq", (proxyReq) => {
+            if (!proxyReq.getHeader("origin")) {
+              proxyReq.setHeader("origin", "http://localhost:5173");
+            }
+          });
+        },
       },
     },
   },

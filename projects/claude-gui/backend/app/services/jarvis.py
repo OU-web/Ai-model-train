@@ -164,7 +164,7 @@ class JarvisService:
     async def model_status(self) -> dict:
         """Return whether Ollama is reachable and which models are loaded."""
         try:
-            models = await ollama_client.list_models()
+            models = await ollama_client_module.ollama_client.list_models()
             return {
                 "available": True,
                 "models": models,
