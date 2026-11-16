@@ -22,6 +22,21 @@
 - M2: Real coding agent (paths, permissions, runner, routes, daily cap, integration test)
 - M3: Frontend (token auth, coding-agent stream/approve/project picker, build, screenshots)
 
-## Next
+## M4 Verification Results (2026-11-16)
+
+- [x] `start.ps1` launches backend on 127.0.0.1:8000 and Vite on localhost:5173, waits until both respond, prints URLs
+- [x] `stop.ps1` kills processes listening on ports 8000 and 5173 (handles both IPv4/IPv6)
+- [x] README updated with prerequisites, start instructions, and troubleshooting for Ollama/gateway/GPU issues
+- [x] Playwright DOM checks pass: stylesheet loaded, body dark, nav flex, no horizontal scroll at 390px, buttons have radius, contrast >= 4.5:1
+- [x] Screenshots saved: `docs/screens/desktop-1440.png`, `docs/screens/mobile-390.png`
+- [x] `python -m pytest -q` passes (46 passed, 1 skipped, 2 deselected)
+
+## Done
+- M0: Verify what exists (G0 smoke test & Ollama local GPU load confirmed)
+- M1-fix: Backend core (auth middleware, AST import check, pytest.ini)
+- M2: Real coding agent (paths, permissions, runner, routes, daily cap, integration test)
+- M3: Frontend (token auth, coding-agent stream/approve/project picker, build, screenshots, restyling)
 - M4: One-command start (`start.ps1` / `stop.ps1`) + README
+
+## Next
 - M5: Jarvis hardening (model unload, free-VRAM check, restart procedure)
