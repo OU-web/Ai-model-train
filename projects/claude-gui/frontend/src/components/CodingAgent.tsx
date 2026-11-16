@@ -66,9 +66,11 @@ interface ApprovalModalProps {
     description: string;
   };
   onApprove: (decision: "allow" | "deny") => void;
+  autoApproveAll: boolean;
+  onToggleAutoApproveAll: () => void;
 }
 
-function ApprovalModal({ approval, onApprove }: ApprovalModalProps) {
+function ApprovalModal({ approval, onApprove, autoApproveAll, onToggleAutoApproveAll }: ApprovalModalProps) {
   return (
     <div className="modal-overlay" onClick={() => onApprove("deny")}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
@@ -88,6 +90,15 @@ function ApprovalModal({ approval, onApprove }: ApprovalModalProps) {
               {approval.description}
             </div>
           )}
+          <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 16, cursor: "pointer", fontSize: 12.5, color: "var(--text-2)" }}>
+            <input
+              type="checkbox"
+              checked={autoApproveAll}
+              onChange={onToggleAutoApproveAll}
+              style={{ width: 16, height: 16, accentColor: "var(--accent)" }}
+            />
+            Approve all future permissions for this session
+          </label>
         </div>
         <div className="modal-footer">
           <button className="btn-secondary" onClick={() => onApprove("deny")}>
@@ -124,6 +135,10 @@ export function CodingAgent({ initialProject }: { initialProject?: string } = {}
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectsLoading, setProjectsLoading] = useState(true);
   const [projectsError, setProjectsError] = useState<string | null>(null);
+  // Approve all future permissions without prompting (persisted per browser session)
+  const [autoApproveAll, setAutoApproveAll] = useState(() => {
+    try { return sessionStorage.getItem("ca_auto_approve") === "1"; } catch { return false; }
+  });
   const streamRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const elapsedIntervalRef = useRef<NodeJS.Timeout | null>(null);
@@ -249,12 +264,21 @@ export function CodingAgent({ initialProject }: { initialProject?: string } = {}
         if (ev.type === "task_completed" || ev.type === "task_failed") {
           setTaskStatus(ev.type === "task_completed" ? "completed" : "failed");
         } else if (ev.type === "approval_request") {
-          setApproval({
-            tool_use_id: ev.tool_use_id!,
-            tool_name: ev.tool_name || "",
-            command: ev.command || "",
-            description: ev.description || "",
-          });
+          // Auto-approve if enabled
+          if (autoApproveAll) {
+            api.approve({
+              task_id: id,
+              tool_use_id: ev.tool_use_id!,
+              decision: "allow",
+            }).catch(() => {});
+          } else {
+            setApproval({
+              tool_use_id: ev.tool_use_id!,
+              tool_name: ev.tool_name || "",
+              command: ev.command || "",
+              description: ev.description || "",
+            });
+          }
         }
         if (ev.turn) setTurnCount(ev.turn);
       },
@@ -276,6 +300,12 @@ export function CodingAgent({ initialProject }: { initialProject?: string } = {}
     } catch (e: any) {
       setError(e.message);
     }
+  }
+
+  function toggleAutoApproveAll() {
+    const next = !autoApproveAll;
+    setAutoApproveAll(next);
+    try { sessionStorage.setItem("ca_auto_approve", next ? "1" : "0"); } catch {}
   }
 
   function formatTime(seconds: number) {
@@ -407,7 +437,14 @@ export function CodingAgent({ initialProject }: { initialProject?: string } = {}
       </div>
 
       {/* Approval modal */}
-      {approval && <ApprovalModal approval={approval} onApprove={approve} />}
+      {approval && (
+        <ApprovalModal
+          approval={approval}
+          onApprove={approve}
+          autoApproveAll={autoApproveAll}
+          onToggleAutoApproveAll={toggleAutoApproveAll}
+        />
+      )}
 
       {error && <div className="banner err animate-fade-up">{error}</div>}
 

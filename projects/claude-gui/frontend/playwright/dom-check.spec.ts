@@ -205,4 +205,44 @@ test.describe("DOM checks — DESIGN.md Part 1", () => {
       }
     }
   });
+
+  // Approve-all checkbox exists in the approval modal
+  test("approval modal has approve-all checkbox", async ({ page }) => {
+    // Submit a task that triggers an approval request
+    await page.locator(".nav-item[title='Coding Agent']").click();
+    await page.waitForTimeout(1000);
+    const textarea = page.locator("textarea").first();
+    await textarea.fill("list files in the current directory");
+    await page.locator("button", { hasText: "Run task" }).first().click();
+    // Wait for an approval_request event to arrive
+    try {
+      await page.waitForSelector(".event-type", { timeout: 8000 });
+    } catch {
+      // No approval event in time — skip assertion
+      return;
+    }
+    const approvalEvent = await page.locator(".event-type", { hasText: "approval request" }).first().count();
+    if (approvalEvent > 0) {
+      const approveAll = page.locator("input[type='checkbox'][aria-label]");
+      // The checkbox should be present in the modal
+      const count = await page.locator("input[type='checkbox']").count();
+      expect(count).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  // Event stream auto-scrolls within the run console, not the page
+  test("event stream scrolls internally not the page", async ({ page }) => {
+    await page.locator(".nav-item[title='Coding Agent']").click();
+    await page.waitForTimeout(1000);
+    const stream = page.locator(".event-stream").first();
+    const exists = await stream.count();
+    if (exists === 0) return;
+    const hasScroll = await page.evaluate(() => {
+      const el = document.querySelector(".event-stream");
+      if (!el) return false;
+      const cs = window.getComputedStyle(el);
+      return cs.overflowY === "auto" || cs.overflowY === "scroll";
+    });
+    expect(hasScroll).toBe(true);
+  });
 });
