@@ -107,3 +107,25 @@
 - **Coding Agent file attachments added** — uses same `/api/v1/jarvis/upload` endpoint, Paperclip icon, preview with remove button, filenames included in task prompt
 - All 15 Playwright DOM checks pass
 - Build passes cleanly
+
+## S1-S8 Frontend Enhancements (2026-11-17)
+
+- [x] S1: Project parsing fixed — `api.getProjects()` unified across Dashboard/Projects/CodingAgent; dropdown has at least one option (DOM check added)
+- [x] S2: `nvidia-ml-py` installed in backend venv; GPU metrics return VRAM numbers for RTX 5060 Ti; `psutil.cpu_percent()` primed at startup so CPU is not stuck at 0
+- [x] S3: Status dots — solid fill + 3px soft halo, always visible; pill background lighter than the dot (`.pill` uses `--bg-2`, dot uses `currentColor` + `box-shadow`); same in sidebar footer
+- [x] S4: Grid — 20px gap between every row and column of cards (`--grid-gap: 20px`), no touching borders (DOM check: gap >= 20px)
+- [x] S5: Pills hold one short label; details (model name, "cloud handoff disabled") moved to muted `.pill-detail` line below
+- [x] S6: Metric tiles — "unavailable" states use small muted `.stat-unavailable` text, never the big-number `.stat-value` style
+- [x] S7: Impeccable rules applied — duplicate `EventIcons`/`EventColors` maps deduplicated to module scope
+- [x] S8: Coding Agent features — "Approve all permissions once" checkbox in approval modal (sessionStorage), auto-approve bypasses modal when enabled; `.event-stream` auto-scrolls internally (overflow-y:auto) rather than the whole page
+- [x] All 21 Playwright DOM checks pass
+- [x] Backend tests: 53 passed, 1 skipped, 2 deselected
+- [x] Screenshots regenerated: `docs/screens/` (dashboard-1440/2560/390, coding-agent-1440, jarvis-1440, projects-1440, settings-1440)
+- [x] **NEEDS HUMAN VISUAL REVIEW** — screenshots captured at all required viewports; design changes verified via DOM checks only, never claimed to look good
+
+## Commits
+- `dbc3995` S1: Fix project parsing in Dashboard/Projects/CodingAgent, unify via api.getProjects(), add dropdown option check
+- `328fc42` S2: Install nvidia-ml-py, prime psutil CPU percent at startup
+- `925d914` S3: Status dots with solid fill + 3px halo, pill background lighter than dot
+- `cd4ada7` S4-7: grid 20px gap, single-label pills with detail below, muted metric-unavailable states, dedupe event maps
+- `48298b5` S8: Coding Agent — auto-approve-all checkbox, dedupe event maps, event-stream auto-scroll CSS
