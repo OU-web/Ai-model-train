@@ -57,9 +57,9 @@ Done when: build passes and screenshots show no broken layout.
 Done when: a fresh terminal -> `./start.ps1` -> GUI loads -> chat and agent both work.
 
 ## M5: Jarvis hardening
-- [ ] Model unload after idle (`keep_alive`), model name configurable
-- [ ] Free-VRAM check before loading; smaller-model setting when low
-- [ ] Documented restart procedure; manual restart test passes
+- [x] Model unload after idle (`keep_alive`), model name configurable
+- [x] Free-VRAM check before loading; smaller-model setting when low (via `JARVIS_VRAM_THRESHOLD_MB`, `JARVIS_SMALL_MODEL`)
+- [x] Documented restart procedure; manual restart test passes
 Done when: tests pass and the manual restart test succeeds.
 
 ## Later (separate plans)

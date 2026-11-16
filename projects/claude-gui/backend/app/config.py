@@ -45,12 +45,15 @@ BACKEND_PORT: int = _env_int("BACKEND_PORT", 8000)
 # --- Jarvis ----------------------------------------------------------------
 JARVIS_ENABLED: bool = _env_bool("JARVIS_ENABLED", True)
 JARVIS_MODEL: str = _env_str("JARVIS_MODEL", OLLAMA_DEFAULT_MODEL)
+JARVIS_SMALL_MODEL: str = _env_str("JARVIS_SMALL_MODEL", "qwen2.5:1.5b")
 JARVIS_CONTEXT_SIZE: int = _env_int("JARVIS_CONTEXT_SIZE", OLLAMA_DEFAULT_CONTEXT)
 JARVIS_IDLE_TIMEOUT_SECONDS: int = _env_int(
     "JARVIS_IDLE_TIMEOUT_SECONDS", OLLAMA_IDLE_TIMEOUT_SECONDS
 )
 JARVIS_MAX_HISTORY_TURNS: int = _env_int("JARVIS_MAX_HISTORY_TURNS", 20)
 JARVIS_MAX_TOKENS: int = _env_int("JARVIS_MAX_TOKENS", 2048)
+# When free VRAM drops below this threshold (MB), switch to JARVIS_SMALL_MODEL.
+JARVIS_VRAM_THRESHOLD_MB: int = _env_int("JARVIS_VRAM_THRESHOLD_MB", 4000)
 
 # --- Cloud handoff (explicit opt-in only) ----------------------------------
 CLOUD_HANDOFF_ENABLED: bool = _env_bool("CLOUD_HANDOFF_ENABLED", False)

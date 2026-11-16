@@ -75,3 +75,16 @@ async def jarvis_models():
     return JarvisModelListResponse(
         models=status["models"], default_model=status["default_model"]
     )
+
+
+@router.post("/restart")
+async def jarvis_restart():
+    """Clear every conversation so Ollama will unload the current model."""
+    status = await jarvis.restart()
+    return status
+
+
+@router.get("/status")
+async def jarvis_status():
+    """Detailed status including selected model (with VRAM fallback) and VRAM info."""
+    return await jarvis.status_with_vram()
