@@ -284,32 +284,6 @@ export function CodingAgent({ initialProject }: { initialProject?: string } = {}
     return `${m}:${s.toString().padStart(2, "0")}`;
   }
 
-  const EventIcons: Record<string, React.ReactNode> = {
-    task_started: <Play className="nav-icon" style={{ color: "var(--accent)" }} />,
-    assistant_text: <MessageSquare className="nav-icon" style={{ color: "var(--text-1)" }} />,
-    thinking: <Brain className="nav-icon" style={{ color: "var(--text-3)" }} />,
-    tool_use: <Wrench className="nav-icon" style={{ color: "var(--warn)" }} />,
-    tool_result: <CheckCircle className="nav-icon" style={{ color: "var(--ok)" }} />,
-    approval_request: <AlertCircle className="nav-icon" style={{ color: "var(--bad)" }} />,
-    tool_denied: <XCircle className="nav-icon" style={{ color: "var(--bad)" }} />,
-    task_completed: <CheckCircle className="nav-icon" style={{ color: "var(--ok)" }} />,
-    task_failed: <XCircle className="nav-icon" style={{ color: "var(--bad)" }} />,
-    ping: <Zap className="nav-icon" style={{ color: "var(--text-3)" }} />,
-  };
-
-  const EventColors: Record<string, string> = {
-    task_started: "var(--accent)",
-    assistant_text: "var(--text-1)",
-    thinking: "var(--text-3)",
-    tool_use: "var(--warn)",
-    tool_result: "var(--ok)",
-    approval_request: "var(--bad)",
-    tool_denied: "var(--bad)",
-    task_completed: "var(--ok)",
-    task_failed: "var(--bad)",
-    ping: "var(--text-3)",
-  };
-
   return (
     <div className="view agent">
       <header className="view-header">
@@ -509,6 +483,32 @@ export function CodingAgent({ initialProject }: { initialProject?: string } = {}
   );
 }
 
+const _EVENT_ICONS: Record<string, React.ReactNode> = {
+  task_started: <Play className="nav-icon" style={{ color: "var(--accent)" }} />,
+  assistant_text: <MessageSquare className="nav-icon" style={{ color: "var(--text-1)" }} />,
+  thinking: <Brain className="nav-icon" style={{ color: "var(--text-3)" }} />,
+  tool_use: <Wrench className="nav-icon" style={{ color: "var(--warn)" }} />,
+  tool_result: <CheckCircle className="nav-icon" style={{ color: "var(--ok)" }} />,
+  approval_request: <AlertCircle className="nav-icon" style={{ color: "var(--bad)" }} />,
+  tool_denied: <XCircle className="nav-icon" style={{ color: "var(--bad)" }} />,
+  task_completed: <CheckCircle className="nav-icon" style={{ color: "var(--ok)" }} />,
+  task_failed: <XCircle className="nav-icon" style={{ color: "var(--bad)" }} />,
+  ping: <Zap className="nav-icon" style={{ color: "var(--text-3)" }} />,
+};
+
+const _EVENT_COLORS: Record<string, string> = {
+  task_started: "var(--accent)",
+  assistant_text: "var(--text-1)",
+  thinking: "var(--text-3)",
+  tool_use: "var(--warn)",
+  tool_result: "var(--ok)",
+  approval_request: "var(--bad)",
+  tool_denied: "var(--bad)",
+  task_completed: "var(--ok)",
+  task_failed: "var(--bad)",
+  ping: "var(--text-3)",
+};
+
 function EventRow({
   ev,
   index,
@@ -520,34 +520,8 @@ function EventRow({
   expanded: boolean;
   onToggle: () => void;
 }) {
-  const EventIcons: Record<string, React.ReactNode> = {
-    task_started: <Play className="nav-icon" style={{ color: "var(--accent)" }} />,
-    assistant_text: <MessageSquare className="nav-icon" style={{ color: "var(--text-1)" }} />,
-    thinking: <Brain className="nav-icon" style={{ color: "var(--text-3)" }} />,
-    tool_use: <Wrench className="nav-icon" style={{ color: "var(--warn)" }} />,
-    tool_result: <CheckCircle className="nav-icon" style={{ color: "var(--ok)" }} />,
-    approval_request: <AlertCircle className="nav-icon" style={{ color: "var(--bad)" }} />,
-    tool_denied: <XCircle className="nav-icon" style={{ color: "var(--bad)" }} />,
-    task_completed: <CheckCircle className="nav-icon" style={{ color: "var(--ok)" }} />,
-    task_failed: <XCircle className="nav-icon" style={{ color: "var(--bad)" }} />,
-    ping: <Zap className="nav-icon" style={{ color: "var(--text-3)" }} />,
-  };
-
-  const EventColors: Record<string, string> = {
-    task_started: "var(--accent)",
-    assistant_text: "var(--text-1)",
-    thinking: "var(--text-3)",
-    tool_use: "var(--warn)",
-    tool_result: "var(--ok)",
-    approval_request: "var(--bad)",
-    tool_denied: "var(--bad)",
-    task_completed: "var(--ok)",
-    task_failed: "var(--bad)",
-    ping: "var(--text-3)",
-  };
-
-  const icon = EventIcons[ev.type] || <Zap className="nav-icon" style={{ color: "var(--text-3)" }} />;
-  const color = EventColors[ev.type] || "var(--text-3)";
+  const icon = _EVENT_ICONS[ev.type] || <Zap className="nav-icon" style={{ color: "var(--text-3)" }} />;
+  const color = _EVENT_COLORS[ev.type] || "var(--text-3)";
 
   const isToolEvent = ["tool_use", "tool_result", "approval_request", "tool_denied"].includes(ev.type);
 

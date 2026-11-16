@@ -69,11 +69,13 @@ export function Dashboard({ onNavigate }: { onNavigate: (v: any, project?: strin
     d.toLocaleTimeString("en-US", { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
   const renderPill = (ok: boolean, label: string, detail?: string) => (
-    <span className={`pill ${ok ? "ok" : "err"}`}>
-      <span className="dot" />
-      <span>{label}</span>
-      {detail && <span className="mono" style={{ marginLeft: 8, color: "var(--text-3)" }}>{detail}</span>}
-    </span>
+    <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+      <span className={`pill ${ok ? "ok" : "err"}`}>
+        <span className="dot" />
+        <span>{label}</span>
+      </span>
+      {detail && <span className="pill-detail">{detail}</span>}
+    </div>
   );
 
   return (
@@ -172,7 +174,11 @@ export function Dashboard({ onNavigate }: { onNavigate: (v: any, project?: strin
                   <Cpu className="nav-icon" style={{ color: "var(--accent)" }} />
                   <span className="stat-label">CPU</span>
                 </div>
-                <span className="stat-value mono">{system?.cpu_percent ?? 0}%</span>
+                {system?.cpu_percent != null ? (
+                  <span className="stat-value mono">{system.cpu_percent}%</span>
+                ) : (
+                  <span className="stat-unavailable">unavailable</span>
+                )}
               </div>
               <div className="bar">
                 <div className="bar-fill" style={{ width: `${system?.cpu_percent ?? 0}%` }} />
@@ -186,11 +192,13 @@ export function Dashboard({ onNavigate }: { onNavigate: (v: any, project?: strin
                   <HardDrive className="nav-icon" style={{ color: "var(--info)" }} />
                   <span className="stat-label">RAM</span>
                 </div>
-                <span className="stat-value mono">
-                  {system?.memory_used_mb && system?.memory_total_mb
-                    ? `${Math.round(system.memory_used_mb / 1024)} / ${Math.round(system.memory_total_mb / 1024)} GB`
-                    : "—"}
-                </span>
+                {system?.memory_used_mb != null && system?.memory_total_mb != null ? (
+                  <span className="stat-value mono">
+                    {Math.round(system.memory_used_mb / 1024)} / {Math.round(system.memory_total_mb / 1024)} GB
+                  </span>
+                ) : (
+                  <span className="stat-unavailable">unavailable</span>
+                )}
               </div>
               <div className="bar">
                 <div className="bar-fill" style={{ width: `${system?.memory_percent ?? 0}%`, background: "var(--info)" }} />
@@ -204,13 +212,15 @@ export function Dashboard({ onNavigate }: { onNavigate: (v: any, project?: strin
                   <Monitor className="nav-icon" style={{ color: "var(--warn)" }} />
                   <span className="stat-label">VRAM</span>
                 </div>
-                <span className="stat-value mono">
-                  {system?.gpu_memory_used_mb && system?.gpu_memory_total_mb
-                    ? `${Math.round(system.gpu_memory_used_mb / 1024)} / ${Math.round(system.gpu_memory_total_mb / 1024)} GB`
-                    : system?.gpu_name
-                      ? system.gpu_name
-                      : "GPU metrics unavailable"}
-                </span>
+                {system?.gpu_memory_used_mb != null && system?.gpu_memory_total_mb != null ? (
+                  <span className="stat-value mono">
+                    {Math.round(system.gpu_memory_used_mb / 1024)} / {Math.round(system.gpu_memory_total_mb / 1024)} GB
+                  </span>
+                ) : system?.gpu_name ? (
+                  <span className="stat-unavailable">{system.gpu_name}</span>
+                ) : (
+                  <span className="stat-unavailable">unavailable</span>
+                )}
               </div>
               <div className="bar">
                 {system?.gpu_memory_percent != null ? (

@@ -154,4 +154,55 @@ test.describe("DOM checks — DESIGN.md Part 1", () => {
     expect(contentWidth).toBeGreaterThan(0);
     expect(contentWidth).toBeLessThanOrEqual(1360);
   });
+
+  // Step 4: Grid — 20px gap between every row and column of cards
+  test("grid gap is at least 20px between cards", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForLoadState("networkidle");
+    const gap = await page.evaluate(() => {
+      const el = document.querySelector(".grid");
+      if (!el) return 0;
+      return parseInt(window.getComputedStyle(el).gap) || 0;
+    });
+    expect(gap).toBeGreaterThanOrEqual(20);
+  });
+
+  // Step 5: Pills — no text wraps more than 2 lines in a pill
+  test("pill labels do not wrap more than 2 lines", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForLoadState("networkidle");
+    const pillLines = await page.evaluate(() => {
+      const pills = document.querySelectorAll(".pill");
+      return Array.from(pills).map(p => {
+        const cs = getComputedStyle(p);
+        const lineHeight = parseFloat(cs.lineHeight);
+        const height = p.getBoundingClientRect().height;
+        return Math.round(height / lineHeight);
+      });
+    });
+    for (const lines of pillLines) {
+      expect(lines).toBeLessThanOrEqual(2);
+    }
+  });
+
+  // Verify project dropdown has options when on Coding Agent page
+  test("project dropdown has at least one option on Coding Agent", async ({ page }) => {
+    await page.locator(".nav-item[title='Coding Agent']").click();
+    await page.waitForTimeout(1000);
+    const optionCount = await page.locator("select").first().evaluate((el) => {
+      return Array.from((el as HTMLSelectElement).options).filter((opt) => opt.value.trim() !== "").length;
+    });
+    expect(optionCount).toBeGreaterThanOrEqual(1);
+  });
+
+  // Verify sidebar footer status dots have width > 0
+  test("sidebar footer status dots have width > 0", async ({ page }) => {
+    const dots = await page.$$(".sidebar-footer .dot, .status-line .dot");
+    for (const dot of dots) {
+      if (await dot.isVisible()) {
+        const width = await page.evaluate((el) => (el as HTMLElement).getBoundingClientRect().width, dot);
+        expect(width).toBeGreaterThan(0);
+      }
+    }
+  });
 });

@@ -406,6 +406,14 @@ button { cursor: pointer; background: none; border: none; }
 .pill.err .dot { color: var(--bad); }
 .pill.info .dot { color: var(--info); }
 
+/* Detail line below a pill — never the big-number style */
+.pill-detail {
+  font-size: 11px;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  line-height: 1.4;
+}
+
 /* ── Buttons ── */
 .btn, .btn-ghost, .btn-danger, .btn-secondary, .btn-sm {
   display: inline-flex;
@@ -579,6 +587,14 @@ select option[value=""] { display: none; }
   text-transform: uppercase;
   letter-spacing: 0.08em;
   font-weight: 600;
+}
+
+/* Unavailable metric — small muted text, never the big-number style */
+.stat-unavailable {
+  font-size: 12px;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  line-height: 1.4;
 }
 
 /* ── Empty State ── */
