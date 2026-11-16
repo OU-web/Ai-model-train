@@ -39,4 +39,4 @@
 - M4: One-command start (`start.ps1` / `stop.ps1`) + README
 
 ## Next
-- M5: Jarvis hardening (model unload, free-VRAM check, restart procedure)
+M5 done — all milestones complete!
