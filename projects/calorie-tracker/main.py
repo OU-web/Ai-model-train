@@ -153,10 +153,11 @@ def log_food():
     # Fallback to seed data on API failure or no match
     if not results:
         q = query.lower()
-        results = [dict(f, name=f[1], code=f[0], brands=f[2], energy_kcal=f[3],
-                        protein_g=f[4], carbohydrate_g=f[5], fat_g=f[6],
-                        fiber_g=f[7], sodium_g=f[8], vitamin_c_g=f[9], iron_mg=f[10])
-                   for f in SEED_FOODS if q in f[1].lower()]
+        results = [{
+            "name": f[1], "code": f[0], "brands": f[2], "energy_kcal": f[3],
+            "protein_g": f[4], "carbohydrate_g": f[5], "fat_g": f[6],
+            "fiber_g": f[7], "sodium_g": f[8], "vitamin_c_g": f[9], "iron_mg": f[10],
+        } for f in SEED_FOODS if q in f[1].lower()]
     if not results:
         print("[!] No matching foods found.")
         return
