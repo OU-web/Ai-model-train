@@ -48,6 +48,17 @@ class _StreamToken:
     content: str = ""
     thinking: str = ""
     done: bool = False
+    # Only set on the final (done) chunk; Ollama reports 0 or omits them otherwise.
+    prompt_eval_count: int = 0
+    eval_count: int = 0
+    eval_duration_ns: int = 0
+
+
+def _int_field(chunk: dict[str, Any], key: str) -> int:
+    value = chunk.get(key)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return 0
+    return int(value)
 
 
 @dataclass
@@ -157,6 +168,9 @@ class _OllamaClient:
                         content=chunk.get("response", "") or "",
                         thinking=chunk.get("thinking", "") or "",
                         done=bool(chunk.get("done")),
+                        prompt_eval_count=_int_field(chunk, "prompt_eval_count"),
+                        eval_count=_int_field(chunk, "eval_count"),
+                        eval_duration_ns=_int_field(chunk, "eval_duration"),
                     )
                     if token.content or token.thinking or token.done:
                         yield token

@@ -28,9 +28,12 @@ from pathlib import Path
 from typing import Any, AsyncIterator
 
 from app.agent.paths import is_inside, resolve_project, workspace_root
+from app.settings_store import load_settings
 from app.agent.permissions import ApprovalBroker, make_can_use_tool
 from app.agent.autonomy import AutonomyMode, parse_autonomy
 from app.agent.checkpoint import create as checkpoint_create
+from app.usage import auth_probe
+from app.usage.recording import build_run_row, record_run
 
 logger = logging.getLogger(__name__)
 
@@ -183,7 +186,8 @@ class TaskState:
 
 
 class AgentRunner:
-    DAILY_TASK_LIMIT = 50
+    # Optional override for tests. None means "use agent.daily_run_cap from settings".
+    DAILY_TASK_LIMIT: int | None = None
 
     def __init__(self) -> None:
         self.tasks: dict[str, TaskState] = {}
@@ -192,12 +196,18 @@ class AgentRunner:
         self._daily_date = _today()
         self._daily_count = 0
 
+    def _daily_cap(self) -> int:
+        if self.DAILY_TASK_LIMIT is not None:
+            return int(self.DAILY_TASK_LIMIT)
+        return load_settings().agent.daily_run_cap
+
     def _check_daily_limit(self) -> None:
         today = _today()
         if today != self._daily_date:
             self._daily_date, self._daily_count = today, 0
-        if self._daily_count >= self.DAILY_TASK_LIMIT:
-            raise DailyLimitError(f"daily task limit ({self.DAILY_TASK_LIMIT}) reached")
+        cap = self._daily_cap()
+        if self._daily_count >= cap:
+            raise DailyLimitError(f"daily task limit ({cap}) reached")
         self._daily_count += 1
 
     def _cleanup(self) -> None:
@@ -222,7 +232,8 @@ class AgentRunner:
         valid_attachments = validate_attachments(project_dir, attachments)
         self._check_daily_limit()  # counted only for valid requests
         self._cleanup()
-        max_turns = max(1, min(int(max_turns), 100))
+        settings = load_settings()
+        max_turns = max(1, min(int(max_turns), settings.agent.max_turns, 100))
         task_id = uuid.uuid4().hex[:12]
         state = TaskState(task_id=task_id, project=project_dir.name)
         self.tasks[task_id] = state
@@ -256,10 +267,18 @@ class AgentRunner:
     ) -> None:
         last_text = ""
         result_text, is_error, subtype = "", False, ""
+        run_stats: dict[str, Any] = {}  # filled from ResultMessage for usage.db
         try:
+            # The agent must stay on the gateway. Refuse if a subscription login would be used.
+            verdict = await asyncio.to_thread(auth_probe.check, "free", gateway_env())
+            if verdict["blocked"]:
+                raise auth_probe.GuardBlocked(auth_probe.GUARD_MESSAGE)
+
             from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKClient
 
             cwd = workspace_root()
+            model_setting = load_settings().agent.model
+            extra = {} if model_setting == "auto" else {"model": model_setting}
             options = ClaudeAgentOptions(
                 cwd=str(cwd),
                 setting_sources=["user", "project"],  # user = gateway env, project = CLAUDE.md + skills
@@ -270,6 +289,7 @@ class AgentRunner:
                     project_dir, cwd, self.broker, state.emit, state.task_id, autonomy
                 ),
                 env=gateway_env(),
+                **extra,
             )
             full_prompt = (
                 f"You are working on the project in the folder projects/{project_dir.name}/ "
@@ -316,6 +336,14 @@ class AgentRunner:
                         result_text = str(getattr(message, "result", "") or "")
                         is_error = bool(getattr(message, "is_error", False))
                         subtype = str(getattr(message, "subtype", "") or "")
+                        run_stats = {
+                            "subtype": subtype,
+                            "num_turns": getattr(message, "num_turns", 0) or 0,
+                            "usage": getattr(message, "usage", None),
+                            "model_usage": getattr(message, "model_usage", None),
+                            "permission_denials": getattr(message, "permission_denials", None),
+                            "session_id": getattr(message, "session_id", None),
+                        }
 
             if subtype == "error_max_turns":
                 await state.finish("failed", error=f"Reached the turn limit ({max_turns}). Send a follow-up task to continue.")
@@ -331,6 +359,33 @@ class AgentRunner:
             await state.finish("failed", error=_clip(f"{type(exc).__name__}: {exc}", 500))
         finally:
             self.broker.cancel_task(state.task_id)
+            self._record_usage(state, project_dir, autonomy, prompt, run_stats)
+
+    def _record_usage(self, state, project_dir, autonomy, prompt, stats) -> None:
+        """Write this run to usage.db. Never raises."""
+        try:
+            status = state.status
+            if stats.get("subtype") == "error_max_turns":
+                status = "limit"
+            elif state.error == "cancelled":
+                status = "cancelled"
+            row = build_run_row(
+                task_id=state.task_id,
+                project=project_dir.name,
+                title=prompt,
+                autonomy=getattr(autonomy, "value", str(autonomy)),
+                started_at=state.created,
+                status=status,
+                num_turns=stats.get("num_turns", 0),
+                usage=stats.get("usage"),
+                model_usage=stats.get("model_usage"),
+                permission_denials=stats.get("permission_denials"),
+                checkpoint_sha=state.checkpoint,
+                session_id=stats.get("session_id"),
+            )
+            record_run(row)
+        except Exception as exc:  # usage logging must never break a task
+            logger.warning("usage recording skipped: %s", exc)
 
     async def shutdown(self) -> None:
         for bg in list(self._bg):
