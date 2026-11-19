@@ -33,8 +33,10 @@ from app.routes import (
     projects,
     session,
     settings,
+    usage,
 )
 from app.security import APIAuthMiddleware
+from app.usage.ollama import ResolveWatcher
 
 logger = logging.getLogger(__name__)
 
@@ -50,10 +52,14 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     from app.services.coding_agent import coding_agent
     from app.services.jarvis import jarvis
 
-    # Nothing to start; services are lazy.
+    # Resolve watcher: a background loop that unloads Ollama models while
+    # Resolve.exe runs. It checks the setting on every tick, so it stays idle when off.
+    watcher_task = asyncio.create_task(ResolveWatcher().run_forever(), name="resolve-watcher")
     yield
 
     # Clean shutdown.
+    watcher_task.cancel()
+    await asyncio.gather(watcher_task, return_exceptions=True)
     await coding_agent.shutdown()
     await jarvis.shutdown()
 
@@ -94,6 +100,7 @@ app.include_router(agent.router)
 app.include_router(settings.router)
 app.include_router(projects.router)
 app.include_router(session.router)
+app.include_router(usage.router)
 
 
 # ------------------------------------------------------------------

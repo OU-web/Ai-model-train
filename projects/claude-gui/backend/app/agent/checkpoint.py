@@ -17,7 +17,9 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from app.agent import manifest
 from app.agent.paths import workspace_root
+from app.settings_store import load_settings
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +29,15 @@ _SUFFIX = " before agent run"
 _EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"  # git's well-known empty tree
 
 # Files larger than this are never checkpointed.
-MAX_CHECKPOINT_BYTES = 5 * 1024 * 1024
+MAX_CHECKPOINT_BYTES = 5 * 1024 * 1024  # fallback; the live value is agent.checkpoint_skip_mb
+
+
+def _max_checkpoint_bytes() -> int:
+    """Size cap read from settings at call time (default 5 MB)."""
+    try:
+        return load_settings().agent.checkpoint_skip_mb * 1024 * 1024
+    except Exception:  # never block a checkpoint on a settings read
+        return MAX_CHECKPOINT_BYTES
 # Never checkpointed, whatever their size: installers, binaries, archives, databases.
 _NEVER_STAGE = frozenset({".msi", ".exe", ".zip", ".rar", ".7z", ".iso", ".db", ".sqlite"})
 
@@ -99,7 +109,7 @@ def _staged_checkpoint_paths(workspace: Path, name: str) -> list[str]:
         path = workspace / rel
         oversize = False
         try:
-            oversize = path.is_file() and path.stat().st_size > MAX_CHECKPOINT_BYTES
+            oversize = path.is_file() and path.stat().st_size > _max_checkpoint_bytes()
         except OSError:
             oversize = False
         if Path(rel).suffix.lower() in _NEVER_STAGE or oversize:
@@ -145,6 +155,9 @@ def create(project_dir: Path, task_id: str) -> Checkpoint | None:
             sha = _git(workspace, *identity, *args)
             _git(workspace, "update-ref", "HEAD", sha)
         sha = _git(workspace, "rev-parse", "HEAD")
+        if sha:
+            # Record which files existed before the run, so undo can tell new files apart.
+            manifest.write_manifest(project_dir, task_id)
         return Checkpoint(sha=sha, message=message, branch=branch) if sha else None
     except Exception as exc:  # defensive: a checkpoint must never break a task
         logger.warning("checkpoint creation failed for %s: %s", name, exc)

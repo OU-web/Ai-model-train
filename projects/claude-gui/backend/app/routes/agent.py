@@ -11,7 +11,7 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from app.agent import checkpoint
+from app.agent import checkpoint, manifest
 from app.agent.autonomy import AutonomyMode, parse_autonomy
 from app.agent.paths import resolve_project
 from app.agent.runner import DailyLimitError, agent_runner
@@ -39,6 +39,8 @@ class ApprovalRequest(BaseModel):
 
 class UndoRequest(BaseModel):
     confirm: bool = Field(default=False)
+    # Move (never delete) files the run created into data/trash/<task_id>/.
+    remove_new_files: bool = Field(default=False)
 
 
 @router.post("/task")
@@ -133,12 +135,30 @@ async def approve(req: ApprovalRequest) -> dict:
     return {"status": req.decision, "task_id": req.task_id, "tool_use_id": req.tool_use_id}
 
 
+@router.get("/undo/{task_id}/preview")
+async def undo_preview(task_id: str) -> dict:
+    """What undo would do: files restored from the checkpoint, and run-created files that would move."""
+    state = agent_runner.get_state(task_id)
+    if state is None:
+        raise HTTPException(status_code=404, detail="Unknown task id")
+    if not state.done:
+        raise HTTPException(status_code=409, detail="task is still running; undo after it finishes")
+    try:
+        project_dir = resolve_project(state.project)
+        return await asyncio.to_thread(manifest.preview, project_dir, task_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except manifest.ManifestError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
 @router.post("/undo/{task_id}")
 async def undo_task(task_id: str, req: UndoRequest) -> dict:
     """Restore the project's tracked files to the checkpoint saved before this task.
 
     Requires ``confirm: true`` because it overwrites project files. Only the task's
-    own project is touched, and only its tracked files; files the run created stay.
+    own project is touched. Files the run created stay unless ``remove_new_files``
+    is true, in which case they are moved to ``data/trash/<task_id>/`` (never deleted).
     Token and Origin checks are applied by the API middleware.
     """
     state = agent_runner.get_state(task_id)
@@ -154,8 +174,39 @@ async def undo_task(task_id: str, req: UndoRequest) -> dict:
         project_dir = resolve_project(state.project)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
+
+    # Read-only plan first, so a refusal happens before anything on disk changes.
+    new_files: list[str] = []
+    if req.remove_new_files:
+        try:
+            plan = await asyncio.to_thread(manifest.preview, project_dir, task_id)
+        except manifest.ManifestError as exc:
+            raise HTTPException(status_code=409, detail=str(exc))
+        if not plan["can_move_new_files"]:
+            raise HTTPException(
+                status_code=409,
+                detail="cannot move new files: manifest incomplete or more than "
+                       f"{manifest.MAX_TRASH_FILES} new files; restore only",
+            )
+        new_files = plan["new_files"]
+
+    # Restore first. If the restore fails, nothing else has been touched.
     cp = checkpoint.Checkpoint(sha=state.checkpoint, message="", branch="")
     ok = await asyncio.to_thread(checkpoint.undo, project_dir, cp)
     if not ok:
-        raise HTTPException(status_code=500, detail="undo failed; see server log")
-    return {"status": "restored", "task_id": task_id, "checkpoint": state.checkpoint}
+        raise HTTPException(status_code=500, detail="undo failed; no files were moved")
+
+    # Trash new files only after the restore succeeded. Failure here is reported, not hidden.
+    moved = 0
+    if req.remove_new_files and new_files:
+        try:
+            result = await asyncio.to_thread(
+                manifest.trash_new_files, project_dir, task_id, new_files)
+            moved = result["moved"]
+        except manifest.ManifestError as exc:
+            raise HTTPException(
+                status_code=500,
+                detail=f"files restored, but moving new files to trash failed: {exc}",
+            )
+    return {"status": "restored", "task_id": task_id, "checkpoint": state.checkpoint,
+            "new_files_moved": moved}

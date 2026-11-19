@@ -46,6 +46,7 @@ from app.models.schemas import (
 )
 from app.services import ollama_client as ollama_client_module
 from app.services.ollama_client import OllamaError
+from app.usage.recording import record_jarvis
 
 logger = logging.getLogger(__name__)
 
@@ -253,6 +254,7 @@ class JarvisService:
 
                 parts: list[str] = []
                 thoughts: list[str] = []
+                final = None  # the done chunk carries Ollama's token counts
                 try:
                     async for token in ollama_client_module.ollama_client.chat_stream(
                         model=conv.model,
@@ -264,6 +266,8 @@ class JarvisService:
                             parts.append(token.content)
                         if token.thinking:
                             thoughts.append(token.thinking)
+                        if token.done:
+                            final = token
                 except OllamaError:
                     # Roll back the user turn so a retry starts clean.
                     if conv.history and conv.history[-1].role == "user":
@@ -273,6 +277,9 @@ class JarvisService:
                 text = "".join(parts).strip()
                 thinking = "".join(thoughts).strip()
                 conv.add("assistant", text)
+                if final is not None:
+                    record_jarvis(conv.model, final.prompt_eval_count, final.eval_count,
+                                  final.eval_duration_ns)
                 return text, conv.to_state(), thinking
 
     async def model_status(self) -> dict:
