@@ -35,6 +35,8 @@ from pathlib import Path
 from typing import Any, Awaitable, Callable
 
 from app.agent.paths import is_inside, is_secret_path
+from app.agent.autonomy import AutonomyMode
+from app.agent.denylist import check_bash
 
 logger = logging.getLogger(__name__)
 
@@ -108,13 +110,29 @@ def decide(
     project: Path,
     cwd: Path,
     env_files: bool = False,
+    autonomy: AutonomyMode = AutonomyMode.ASK,
 ) -> tuple[str, str]:
-    """Return (verdict, reason) where verdict is allow, ask or deny."""
+    """Return (verdict, reason) where verdict is allow, ask or deny.
+
+    ``ask`` = today's behaviour: Bash needs approval.
+    ``auto`` = Bash runs without asking when the deny-list allows it, otherwise
+    denied with the reason; reads and edits stay limited to the project.
+    ``unrestricted`` = allow everything.
+    """
     hint = f"use paths inside projects/{project.name}/"
 
     if tool_name in SAFE_TOOLS:
         return ALLOW, ""
+    if autonomy == AutonomyMode.UNRESTRICTED:
+        return ALLOW, ""
     if tool_name == "Bash":
+        if autonomy == AutonomyMode.AUTO:
+            allowed, reason = check_bash(
+                str((tool_input or {}).get("command", "")), project
+            )
+            if allowed:
+                return ALLOW, ""
+            return DENY, reason
         return ASK, "Bash needs approval"
     if tool_name not in READ_TOOLS and tool_name not in WRITE_TOOLS:
         return DENY, f"tool {tool_name} is not allowed"
@@ -174,6 +192,7 @@ def make_can_use_tool(
     broker: ApprovalBroker,
     emit: Emit,
     task_id: str,
+    autonomy: AutonomyMode = AutonomyMode.ASK,
 ):
     """Build the ``can_use_tool`` callback for one task."""
     env_files = has_env_files(project)
@@ -181,7 +200,7 @@ def make_can_use_tool(
     async def can_use_tool(tool_name: str, tool_input: dict[str, Any], context: Any) -> Any:
         from claude_agent_sdk import PermissionResultAllow, PermissionResultDeny
 
-        verdict, reason = decide(tool_name, tool_input, project, cwd, env_files)
+        verdict, reason = decide(tool_name, tool_input, project, cwd, env_files, autonomy)
         if verdict == ALLOW:
             return PermissionResultAllow()
         if verdict == DENY:
