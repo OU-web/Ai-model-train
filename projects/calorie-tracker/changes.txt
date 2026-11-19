@@ -1,0 +1,3 @@
+SQL TABLE should be the SQL Table where you have the records of all tables involved. 
+TABLE STRUCTURE is not needed!
+SQL OUTPUT TABLE should be the records after executing your project.Bonafide certificate, acknowledgement, index, and prerequisite info for computer project report. Use the same, make sure all pages have margins, all the paragraphs are aligned (Justify).
