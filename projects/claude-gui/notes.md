@@ -178,3 +178,24 @@ Caveats (not verified):
 - Dead code, not deleted: `frontend/src/components/StatusPill.tsx` (legacy Dashboard), `Projects.tsx`. `frontend/src/index.css` may be unused.
 - Fixed: the Vite CJS warning is gone. The config is now `vite.config.mts` (renamed, not deleted). Build shows no CJS warning.
 - Milestone names M9, M11 and M17 on the Integrations rows are taken from the plan and not confirmed.
+
+## M7b Verification (2026-11-19, request 6880)
+
+Commits: `f7eaa8e` (M7a, tag `v5-m7a`), `a500b78` (M7b checkpoint), `8abfecb` (remove pre-V2 files), then the M7b commit (tag `v5-m7b`).
+
+Run with backend on 127.0.0.1:8000 and Vite on 5173; both stopped afterwards.
+- `python -m pytest projects/claude-gui/backend -q` from the workspace root: 455 passed, 1 skipped, 2 deselected, 4 xfailed.
+- `npm run build`: passed.
+- `npx playwright test --reporter=list` from `projects/claude-gui`: 39 passed. Per file: dom-check 17, mocked 13, m7b-screens 8, screenshots 1.
+
+Changed v1 assertions in `frontend/playwright/dom-check.spec.ts`:
+- Status-dot, pill and footer-dot tests now use `.ws-dot`, `.ws-pill` and `.ws-side-foot .ws-dot`, each asserting count > 0.
+- Approval-modal and `.event-stream` tests moved to `mocked.spec.ts`, where the SSE stream is fixed.
+- Retired earlier: backdrop-filter blur and max-width checks (not in the design reference).
+- Weak, left as-is: "all buttons have focus-visible style" asserts `isEnabled() !== null`, which is always true. It does not check focus styling.
+
+Known issue: `screenshots.spec.ts` (older) and `m7b-screens.spec.ts` both write `docs/screens/dashboard-1440.png` and `dashboard-390.png`. In a full run the older spec can overwrite the new capture; in this run it wrote the Coding Agent page instead of the dashboard. Re-view both dashboard PNGs after any full run, or drop the old spec's dashboard output.
+
+Screenshots in `frontend/docs/screens/` from this milestone: `dashboard-{1440,390}.png`, `agent-{1440,390}.png`, `jarvis-{1440,390}.png`, `settings-unsaved-{1440,390}.png`. Older files left in place pending a decision: `agent-desktop.png`, `agent-mobile.png`, `coding-agent-1440.png`, `dashboard-2560.png`, `dashboard-desktop.png`, `dashboard-mobile.png`, `jarvis-desktop.png`, `jarvis-mobile.png`, `projects-1440.png`, `settings-1440.png`, `settings-desktop.png`, `settings-mobile.png`, `report.json`.
+
+`src/styles.css` is still live: `main.tsx` imports it and `CodingAgent.tsx` uses its v1 classes (`.pill`, `.event-stream`, `.modal-overlay`, `.btn`).
