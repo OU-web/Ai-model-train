@@ -27,6 +27,8 @@ from typing import Any, AsyncIterator
 
 from app.agent.paths import resolve_project, workspace_root
 from app.agent.permissions import ApprovalBroker, make_can_use_tool
+from app.agent.autonomy import AutonomyMode, parse_autonomy
+from app.agent.checkpoint import create as checkpoint_create
 
 logger = logging.getLogger(__name__)
 
@@ -162,7 +164,15 @@ class AgentRunner:
     def get_state(self, task_id: str) -> TaskState | None:
         return self.tasks.get(task_id)
 
-    async def submit_task(self, prompt: str, project: str, max_turns: int) -> str:
+    async def submit_task(
+        self,
+        prompt: str,
+        project: str,
+        max_turns: int,
+        autonomy: AutonomyMode = AutonomyMode.ASK,
+        confirm_unrestricted: bool = False,
+        attachments: list[str] | None = None,
+    ) -> str:
         project_dir = resolve_project(project)  # ValueError for bad or missing projects
         self._check_daily_limit()  # counted only for valid requests
         self._cleanup()
@@ -171,25 +181,50 @@ class AgentRunner:
         state = TaskState(task_id=task_id, project=project_dir.name)
         self.tasks[task_id] = state
         await state.emit("task_started", task_id=task_id, project=project_dir.name)
-        bg = asyncio.create_task(self._run(state, prompt, project_dir, max_turns))
+        # Checkpoint before the run (never blocks the task; never raises).
+        cp = checkpoint_create(project_dir, task_id)
+        if cp is not None:
+            await state.emit("checkpoint", commit=cp.sha, branch=cp.branch)
+        else:
+            await state.emit(
+                "checkpoint_failed",
+                reason="git unavailable, identity unset or commit failed",
+            )
+        bg = asyncio.create_task(
+            self._run(state, prompt, project_dir, max_turns, autonomy, confirm_unrestricted, attachments)
+        )
         self._bg.add(bg)
         bg.add_done_callback(self._bg.discard)
         return task_id
 
-    async def _run(self, state: TaskState, prompt: str, project_dir: Path, max_turns: int) -> None:
+    async def _run(
+        self,
+        state: TaskState,
+        prompt: str,
+        project_dir: Path,
+        max_turns: int,
+        autonomy: AutonomyMode,
+        confirm_unrestricted: bool,
+        attachments: list[str] | None,
+    ) -> None:
         last_text = ""
         result_text, is_error, subtype = "", False, ""
         try:
             from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKClient
 
             cwd = workspace_root()
+            permission_mode = "default"
+            if autonomy == AutonomyMode.UNRESTRICTED and confirm_unrestricted:
+                permission_mode = "bypassPermissions"
             options = ClaudeAgentOptions(
                 cwd=str(cwd),
                 setting_sources=["user", "project"],  # user = gateway env, project = CLAUDE.md + skills
                 allowed_tools=["Skill"],  # everything else goes through can_use_tool
-                permission_mode="default",
+                permission_mode=permission_mode,
                 max_turns=max_turns,
-                can_use_tool=make_can_use_tool(project_dir, cwd, self.broker, state.emit, state.task_id),
+                can_use_tool=make_can_use_tool(
+                    project_dir, cwd, self.broker, state.emit, state.task_id, autonomy
+                ),
                 env=gateway_env(),
             )
             full_prompt = (
@@ -197,6 +232,8 @@ class AgentRunner:
                 f"(absolute path: {project_dir}). Create and edit files only inside that folder. "
                 f"Follow CLAUDE.md and use the workspace skills when relevant.\n\nTask: {prompt}"
             )
+            if attachments:
+                full_prompt += "\n\nAttached files are in inputs/: " + ", ".join(attachments)
             turn = 0
             async with ClaudeSDKClient(options=options) as client:
                 await client.query(full_prompt)
