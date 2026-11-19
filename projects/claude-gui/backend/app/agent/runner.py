@@ -2,6 +2,8 @@
 
 Every event is a JSON object with a ``type``:
   task_started      task_id, project
+  checkpoint        commit, branch          (git checkpoint saved before the run)
+  checkpoint_failed reason                  (run continues without a checkpoint)
   assistant_text    turn, text
   thinking          turn, text
   tool_use          turn, tool_use_id, tool_name, tool_input
@@ -25,7 +27,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any, AsyncIterator
 
-from app.agent.paths import resolve_project, workspace_root
+from app.agent.paths import is_inside, resolve_project, workspace_root
 from app.agent.permissions import ApprovalBroker, make_can_use_tool
 from app.agent.autonomy import AutonomyMode, parse_autonomy
 from app.agent.checkpoint import create as checkpoint_create
@@ -54,6 +56,10 @@ def _today() -> date:
     return date.today()
 
 
+def _within(parent: Path, child: Path) -> bool:
+    return child == parent or parent in child.parents
+
+
 def redact(text: str) -> str:
     return _SECRET_RE.sub("[REDACTED]", text)
 
@@ -78,6 +84,44 @@ def gateway_env() -> dict[str, str]:
     return {k: os.environ[k] for k in _ENV_KEYS if os.environ.get(k)}
 
 
+def validate_attachments(project_dir: Path, attachments: list[str] | None) -> list[str]:
+    """Validate that every attachment path resolves inside ``projects/<name>/inputs/``.
+
+    Returns the list of relative paths (forward slashes) to hand to the agent.
+    Raises ``ValueError`` if any path escapes the project or is missing.
+    """
+    if not attachments:
+        return []
+    inputs = project_dir / "inputs"
+    valid: list[str] = []
+    for raw in attachments:
+        if not isinstance(raw, str) or not raw.strip():
+            raise ValueError(f"invalid attachment path: {raw!r}")
+        if not is_inside(project_dir, raw, base=project_dir):
+            raise ValueError(f"attachment {raw!r} is outside the project")
+        resolved = (project_dir / raw).resolve()
+        if not _within(project_dir, resolved) or not _within(inputs, resolved):
+            raise ValueError(f"attachment {raw!r} must live in projects/{project_dir.name}/inputs/")
+        if not resolved.is_file():
+            raise ValueError(f"attachment {raw!r} does not exist")
+        valid.append(resolved.relative_to(project_dir).as_posix())
+    return valid
+
+
+def permission_mode_for(autonomy: AutonomyMode, confirm_unrestricted: bool) -> str:
+    """Map an autonomy mode to a Claude Agent SDK ``permission_mode``.
+
+    Valid values (read from the installed SDK source): ``default``,
+    ``acceptEdits``, ``bypassPermissions``, ``plan``, ``dontAsk``, ``auto``.
+    ``ask`` and ``auto`` keep ``default`` so the ``can_use_tool`` callback
+    decides; ``unrestricted`` only switches to ``bypassPermissions`` when the
+    caller explicitly confirmed it.
+    """
+    if autonomy == AutonomyMode.UNRESTRICTED:
+        return "bypassPermissions" if confirm_unrestricted else "default"
+    return "default"
+
+
 @dataclass
 class TaskState:
     task_id: str
@@ -88,6 +132,7 @@ class TaskState:
     done: bool = False
     created: float = field(default_factory=time.time)
     events: list[dict[str, Any]] = field(default_factory=list)
+    checkpoint: str | None = None  # git sha saved before the run; None if none was made
     _cond: asyncio.Condition = field(default_factory=asyncio.Condition, repr=False)
 
     async def emit(self, type_: str, **data: Any) -> None:
@@ -174,6 +219,7 @@ class AgentRunner:
         attachments: list[str] | None = None,
     ) -> str:
         project_dir = resolve_project(project)  # ValueError for bad or missing projects
+        valid_attachments = validate_attachments(project_dir, attachments)
         self._check_daily_limit()  # counted only for valid requests
         self._cleanup()
         max_turns = max(1, min(int(max_turns), 100))
@@ -182,7 +228,8 @@ class AgentRunner:
         self.tasks[task_id] = state
         await state.emit("task_started", task_id=task_id, project=project_dir.name)
         # Checkpoint before the run (never blocks the task; never raises).
-        cp = checkpoint_create(project_dir, task_id)
+        cp = await asyncio.to_thread(checkpoint_create, project_dir, task_id)
+        state.checkpoint = cp.sha if cp is not None else None
         if cp is not None:
             await state.emit("checkpoint", commit=cp.sha, branch=cp.branch)
         else:
@@ -191,7 +238,7 @@ class AgentRunner:
                 reason="git unavailable, identity unset or commit failed",
             )
         bg = asyncio.create_task(
-            self._run(state, prompt, project_dir, max_turns, autonomy, confirm_unrestricted, attachments)
+            self._run(state, prompt, project_dir, max_turns, autonomy, confirm_unrestricted, valid_attachments)
         )
         self._bg.add(bg)
         bg.add_done_callback(self._bg.discard)
@@ -213,14 +260,11 @@ class AgentRunner:
             from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKClient
 
             cwd = workspace_root()
-            permission_mode = "default"
-            if autonomy == AutonomyMode.UNRESTRICTED and confirm_unrestricted:
-                permission_mode = "bypassPermissions"
             options = ClaudeAgentOptions(
                 cwd=str(cwd),
                 setting_sources=["user", "project"],  # user = gateway env, project = CLAUDE.md + skills
                 allowed_tools=["Skill"],  # everything else goes through can_use_tool
-                permission_mode=permission_mode,
+                permission_mode=permission_mode_for(autonomy, confirm_unrestricted),
                 max_turns=max_turns,
                 can_use_tool=make_can_use_tool(
                     project_dir, cwd, self.broker, state.emit, state.task_id, autonomy

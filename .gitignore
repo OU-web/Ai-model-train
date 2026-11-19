@@ -9,3 +9,4 @@ __pycache__/
 dist/
 projects/*/data/
 logs/
+*.msi

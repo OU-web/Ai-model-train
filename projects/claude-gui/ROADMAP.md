@@ -2,7 +2,7 @@
 
 Estimates are active hours with a free model; add 30-50% for stalls. Each milestone ends with tests + a git tag.
 
-## M6 Backend: autonomy modes + file upload (1.5-2.5 h)
+## M6 Backend: autonomy modes + file upload (1.5-2.5 h) — DONE (see notes.md "M6 Verification")
 - `autonomy` field on POST /task: ask | auto | unrestricted.
   - ask: current behaviour (approval prompts for Bash).
   - auto: no prompts. Edits only inside the project. Bash runs without asking but a deny-list blocks destructive or

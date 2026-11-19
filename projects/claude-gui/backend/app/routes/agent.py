@@ -5,11 +5,15 @@ import json
 import logging
 from typing import Literal
 
+import asyncio
+
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from app.agent import checkpoint
 from app.agent.autonomy import AutonomyMode, parse_autonomy
+from app.agent.paths import resolve_project
 from app.agent.runner import DailyLimitError, agent_runner
 from app.agent.uploads import save_upload
 
@@ -31,6 +35,10 @@ class ApprovalRequest(BaseModel):
     task_id: str
     tool_use_id: str
     decision: Literal["allow", "deny"]
+
+
+class UndoRequest(BaseModel):
+    confirm: bool = Field(default=False)
 
 
 @router.post("/task")
@@ -61,12 +69,33 @@ async def submit_task(req: TaskRequest) -> dict:
 
 
 @router.post("/upload")
-async def upload(project: str, files: list[UploadFile] = File(...)) -> dict:
+def upload(
+    project: str,
+    files: list[UploadFile] = File(...),
+    autonomy: str | None = None,
+    confirm_unrestricted: bool = False,
+) -> dict:
     """Save uploaded files into projects/<name>/inputs/.
 
+    Sync on purpose: FastAPI runs it in the threadpool, so large writes do not
+    block the event loop. Executables are accepted only in unrestricted mode,
+    which also needs confirm_unrestricted=true.
     Returns the list of saved files with their sizes and extracted text paths.
     """
-    saved = save_upload(project, files)
+    try:
+        mode = parse_autonomy(autonomy)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    allow_exec = mode == AutonomyMode.UNRESTRICTED
+    if allow_exec and not confirm_unrestricted:
+        raise HTTPException(
+            status_code=400,
+            detail="unrestricted mode requires confirm_unrestricted=true",
+        )
+    try:
+        saved = save_upload(project, files, allow_executables=allow_exec)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     return {"files": saved}
 
 
@@ -102,3 +131,31 @@ async def approve(req: ApprovalRequest) -> dict:
     if not ok:
         raise HTTPException(status_code=404, detail="No pending approval for that task and tool call")
     return {"status": req.decision, "task_id": req.task_id, "tool_use_id": req.tool_use_id}
+
+
+@router.post("/undo/{task_id}")
+async def undo_task(task_id: str, req: UndoRequest) -> dict:
+    """Restore the project's tracked files to the checkpoint saved before this task.
+
+    Requires ``confirm: true`` because it overwrites project files. Only the task's
+    own project is touched, and only its tracked files; files the run created stay.
+    Token and Origin checks are applied by the API middleware.
+    """
+    state = agent_runner.get_state(task_id)
+    if state is None:
+        raise HTTPException(status_code=404, detail="Unknown task id")
+    if not req.confirm:
+        raise HTTPException(status_code=400, detail="undo rewrites project files; send confirm=true")
+    if not state.done:
+        raise HTTPException(status_code=409, detail="task is still running; undo after it finishes")
+    if not state.checkpoint:
+        raise HTTPException(status_code=409, detail="this task has no checkpoint to restore")
+    try:
+        project_dir = resolve_project(state.project)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    cp = checkpoint.Checkpoint(sha=state.checkpoint, message="", branch="")
+    ok = await asyncio.to_thread(checkpoint.undo, project_dir, cp)
+    if not ok:
+        raise HTTPException(status_code=500, detail="undo failed; see server log")
+    return {"status": "restored", "task_id": task_id, "checkpoint": state.checkpoint}
