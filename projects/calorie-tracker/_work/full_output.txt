@@ -1,0 +1,180 @@
+
+[+] Seeded 10 demo foods for offline use.
+
+
+==================================================
+         CALORIE TRACKER (SQLite)
+==================================================
+  1. Search & log a food
+  2. Today's summary
+  3. Edit daily targets
+  4. Report: High sodium foods
+  5. Report: Vitamin C sources
+  6. Meal breakdown (today)
+  7. Weekly summary (7 days)
+  0. Exit
+
+Choice (0-7): 
+Enter food name (e.g. apple, pasta): Search Results
++----+--------------------------------------------------------------+---------------------------+-------+---------+---------+--------+
+| #  | Food                                                         | Brands                    | Kcal  | Prot(g) | Carb(g) | Fat(g) |
++----+--------------------------------------------------------------+---------------------------+-------+---------+---------+--------+
+| 1  | Blanc de Poulet                                              | Fleury Michon             | 104.0 | 21.0    | 0.5     | 1.9    |
+| 2  | Blanc de Poulet Nature Sans Nitrite                          | Fleury Michon             | 100.0 | 21.0    | 0.5     | 1.6    |
+| 3  | HERTA Blanc Poulet Broche conservation sans nitrite x4 -140g | Herta                     | 110.0 | 22.0    | 1.0     | 2.0    |
+| 4  | tiras pollo                                                  | MERCADONA                 | 107.0 | 23.4    | 0.6     | 1.2    |
+| 5  | Blanc de poulet 100% filet                                   | Fleury Michon             | 100.0 | 21.0    | 0.5     | 1.6    |
+| 6  | Chicken breast cured, cooked, baked                          | Dulano                    | 107.0 | 20.0    | 2.0     | 2.0    |
+| 7  | Blanc de poulet sans nitrite                                 | Saint Alby                | 109.0 | 21.6    | 0.8     | 2.1    |
+| 8  | chicken dippers                                              | Birds Eye                 | 259.0 | 13.0    | 22.0    | 13.0   |
+| 9  | Tranches de poulet                                           | Fleury Michon             | 34.0  | 5.9     | 0.5     | 1.2    |
+| 10 | Chunk Chicken Breast                                         | Costco Companies Inc., Ki | 97.5  | 20.0    | 1.0     | 1.5    |
++----+--------------------------------------------------------------+---------------------------+-------+---------+---------+--------+
+(10 rows)
+
+Choose item number to log (0 = cancel): Quantity in grams for Blanc de Poulet (default 100): [+] Logged 200g of Blanc de Poulet -> 208 kcal added.
+
+==================================================
+         CALORIE TRACKER (SQLite)
+==================================================
+  1. Search & log a food
+  2. Today's summary
+  3. Edit daily targets
+  4. Report: High sodium foods
+  5. Report: Vitamin C sources
+  6. Meal breakdown (today)
+  7. Weekly summary (7 days)
+  0. Exit
+
+Choice (0-7): Today's Summary
++----------+--------+--------+
+| Consumed | Target | % Done |
++----------+--------+--------+
+| 208      | 2000   | 10%    |
+| 42.0     | 50     | 84.0%  |
+| 1.0      | 250    | 0.4%   |
+| 3.8      | 65     | 5.8%   |
++----------+--------+--------+
+(4 rows)
+
+==================================================
+         CALORIE TRACKER (SQLite)
+==================================================
+  1. Search & log a food
+  2. Today's summary
+  3. Edit daily targets
+  4. Report: High sodium foods
+  5. Report: Vitamin C sources
+  6. Meal breakdown (today)
+  7. Weekly summary (7 days)
+  0. Exit
+
+Choice (0-7): Current Daily Targets
++-------------------+-------+
+| Metric            | Value |
++-------------------+-------+
+| Calories (kcal)   | 2000  |
+| Protein (g)       | 50    |
+| Carbohydrates (g) | 250   |
+| Fat (g)           | 65    |
++-------------------+-------+
+(4 rows)
+
+New targets? (e.g. calories:1800,protein:60, Enter to keep): [+] Targets updated.
+
+==================================================
+         CALORIE TRACKER (SQLite)
+==================================================
+  1. Search & log a food
+  2. Today's summary
+  3. Edit daily targets
+  4. Report: High sodium foods
+  5. Report: Vitamin C sources
+  6. Meal breakdown (today)
+  7. Weekly summary (7 days)
+  0. Exit
+
+Choice (0-7): High Sodium Foods (>= 0.5 g)
++-----------------+------------+---------------+
+| Food            | Sodium (g) | Brands        |
++-----------------+------------+---------------+
+| Blanc de Poulet | 0.55       | Fleury Michon |
+| Chips           | 0.5        | Generic       |
++-----------------+------------+---------------+
+(2 rows)
+
+==================================================
+         CALORIE TRACKER (SQLite)
+==================================================
+  1. Search & log a food
+  2. Today's summary
+  3. Edit daily targets
+  4. Report: High sodium foods
+  5. Report: Vitamin C sources
+  6. Meal breakdown (today)
+  7. Weekly summary (7 days)
+  0. Exit
+
+Choice (0-7): Vitamin C Sources (>= 50 mg)
++----------+----------------+---------+
+| Food     | Vitamin C (mg) | Brands  |
++----------+----------------+---------+
+| Broccoli | 89.2           | Generic |
+| Orange   | 53.2           | Generic |
++----------+----------------+---------+
+(2 rows)
+
+==================================================
+         CALORIE TRACKER (SQLite)
+==================================================
+  1. Search & log a food
+  2. Today's summary
+  3. Edit daily targets
+  4. Report: High sodium foods
+  5. Report: Vitamin C sources
+  6. Meal breakdown (today)
+  7. Weekly summary (7 days)
+  0. Exit
+
+Choice (0-7): Today's Meals
++-----------------+--------+-------+---------+---------+--------+----------+
+| Food            | Qty(g) | Kcal  | Prot(g) | Carb(g) | Fat(g) | Time     |
++-----------------+--------+-------+---------+---------+--------+----------+
+| Blanc de Poulet | 200.0  | 207.9 | 42.0    | 1.0     | 3.8    | 20:36:09 |
++-----------------+--------+-------+---------+---------+--------+----------+
+(1 row)
+
+==================================================
+         CALORIE TRACKER (SQLite)
+==================================================
+  1. Search & log a food
+  2. Today's summary
+  3. Edit daily targets
+  4. Report: High sodium foods
+  5. Report: Vitamin C sources
+  6. Meal breakdown (today)
+  7. Weekly summary (7 days)
+  0. Exit
+
+Choice (0-7): Weekly Summary (7 Days)
++------------+----------+---------+---------+--------+
+| Date       | Calories | Prot(g) | Carb(g) | Fat(g) |
++------------+----------+---------+---------+--------+
+| 2026-11-17 | 208.0    | 42.0    | 1.0     | 3.8    |
++------------+----------+---------+---------+--------+
+(1 row)
+
+==================================================
+         CALORIE TRACKER (SQLite)
+==================================================
+  1. Search & log a food
+  2. Today's summary
+  3. Edit daily targets
+  4. Report: High sodium foods
+  5. Report: Vitamin C sources
+  6. Meal breakdown (today)
+  7. Weekly summary (7 days)
+  0. Exit
+
+Choice (0-7): 
+Bye!

@@ -10,8 +10,19 @@ Policy
   for paths inside the project; ``.env`` files are never allowed.
 - Glob / Grep / LS must name an explicit path (no searching the whole workspace),
   and are refused while the project contains .env files.
-- Bash: never auto-approved; the GUI must approve each command.
+- Bash: never auto-approved in ``ask`` mode; the GUI must approve each command.
+  In ``auto`` mode it runs without asking but a deny-list blocks destructive or
+  exfiltrating commands and paths outside the project.  In ``unrestricted``
+  mode everything is allowed.
 - Everything else (web, subagents, MCP, ...): denied.
+
+Autonomy modes (ROADMAP M6)
+- ask: approval prompts for Bash (today's behaviour).
+- auto: no prompts, edits only inside the project; Bash runs without asking but
+  the deny-list below blocks recursive delete, format/disk tools, registry
+  edits, shutdown, encoded PowerShell, download-and-run pipes, network access
+  to non-local hosts and ``git push``.
+- unrestricted: nothing is blocked (the SDK runs in ``bypassPermissions``).
 """
 from __future__ import annotations
 
