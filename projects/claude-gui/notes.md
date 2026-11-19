@@ -129,3 +129,24 @@
 - `925d914` S3: Status dots with solid fill + 3px halo, pill background lighter than dot
 - `cd4ada7` S4-7: grid 20px gap, single-label pills with detail below, muted metric-unavailable states, dedupe event maps
 - `48298b5` S8: Coding Agent — auto-approve-all checkbox, dedupe event maps, event-stream auto-scroll CSS
+
+## M6 Verification (2026-11-19)
+
+Built (backend only; frontend is M7):
+- `autonomy` on POST /task: ask | auto | unrestricted. Unrestricted needs `confirm_unrestricted=true` (400 otherwise).
+- auto: Bash checked by deny-list (`app/agent/denylist.py`); Bash/Read/Write outside the project denied; unknown tools denied.
+- unrestricted: all tools allowed (bypassPermissions); `.env` reads allowed only here.
+- Git checkpoint before every run (`app/agent/checkpoint.py`): stages only `projects/<name>` (never `git add -A` on the whole workspace), respects `.gitignore`, excludes `.env`/`.env.*`, skips files over 5 MB and never stages `.msi .exe .zip .rar .7z .iso .db .sqlite` (case-insensitive). Commits in the workspace repo.
+- POST /undo/{task_id} (`app/routes/agent.py`): needs `confirm: true` (400 otherwise), 409 while the task runs or if it has no checkpoint. Restores the project's tracked files to the task's checkpoint with a scoped `git checkout <sha> -- projects/<name>`. Files the run created are left in place.
+- POST /upload (`app/agent/uploads.py`, `app/routes/agent.py`): saves to `projects/<name>/inputs/`, sanitises names, dedupes, 10 files x 25 MB, blocks executables (.exe .dll .msi .bat .cmd .ps1 .scr .com .vbs .lnk) unless unrestricted, rolls back the whole batch on any failure, extracts PDF/DOCX text to `<file>.txt`.
+
+Files changed: `app/agent/{uploads,checkpoint,runner,permissions,autonomy,denylist,paths}.py`, `app/routes/agent.py`, tests `test_m6_policy.py`, `test_m6_uploads.py`, `test_m6_checkpoint.py`, `test_m6_checkpoint_limits.py`, `test_denylist_attacks.py`, `test_upload_attacks.py`.
+
+Tests: `python -m pytest -q` in `backend/` → 243 passed, 1 skipped, 2 deselected, 4 xfailed, 1 xpassed, 0 failed. Skip = integration gate in `test_agent.py` (RUN_INTEGRATION). Deselected = `integration`-marked tests excluded by `pytest.ini`. xfail = 5 HARD deny-list cases that regex cannot catch (see below); the xpass is the base64-pipe case, now blocked by `_DOWNLOAD_RUN`.
+
+Known limitations:
+- The Bash deny-list is regex-based. It is not a sandbox. Network calls from Python or Node scripts are not caught.
+- Checkpoints skip files over 5 MB and the never-stage extensions, so a restore cannot bring those back. Tracked files that the run deleted are restored; untracked files the run created are not removed.
+- Undo restores tracked files only and does not remove files the run created. A workspace-wide `git reset --hard` / `git clean` was deliberately not used (it would discard other projects' uncommitted work and untracked user files).
+- Blocked-extension list is a superset of ROADMAP (.com, .vbs, .lnk added).
+- Images in uploads are only useful with a vision-capable model.
