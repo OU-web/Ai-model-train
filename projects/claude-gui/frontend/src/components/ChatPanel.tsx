@@ -7,7 +7,6 @@ import {
   Mic,
   Loader2,
   ChevronDown,
-  ChevronUp,
   Sparkles,
   Paperclip,
   Image,
@@ -190,7 +189,7 @@ export function ChatPanel() {
 
   return (
     <div className="chat" style={{ display: "flex", flexDirection: "column", height: "100%", maxWidth: 760, margin: "0 auto" }}>
-      <div className="chat-header" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", paddingBottom: 12, borderBottom: "1px solid var(--line)", marginBottom: 16, flexShrink: 0 }}>
+      <div className="chat-header" style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", justifyContent: "space-between", paddingBottom: 12, borderBottom: "1px solid var(--line)", marginBottom: 16, flexShrink: 0 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <div style={{
             width: 40,
@@ -240,7 +239,8 @@ export function ChatPanel() {
               color: "var(--text-1)",
               fontSize: 12.5,
               fontFamily: "var(--font-ui)",
-              minWidth: 180,
+              width: 180,
+              maxWidth: "100%",
             }}
           >
             {models.map((m) => (
@@ -387,6 +387,7 @@ export function ChatPanel() {
           disabled={busy}
           style={{
             flex: 1,
+            minWidth: 0,
             resize: "none",
             background: "var(--bg-1)",
             border: "1px solid var(--line)",
@@ -418,7 +419,7 @@ export function ChatPanel() {
           >
             <Mic className="nav-icon" style={{ width: 20, height: 20, color: "var(--text-3)" }} />
           </button>
-          <button className="btn" onClick={send} disabled={busy || (!input.trim() && attachments.length === 0)} style={{ height: 44, padding: "0 20px" }}>
+          <button className="btn" onClick={send} aria-label={busy ? "Sending" : "Send message"} disabled={busy || (!input.trim() && attachments.length === 0)} style={{ height: 44, padding: "0 20px" }}>
             {busy ? (
               <Loader2 className="nav-icon" style={{ width: 20, height: 20, animation: "spin 1s linear infinite" }} />
             ) : (
@@ -428,7 +429,7 @@ export function ChatPanel() {
         </div>
       </div>
 
-      <style jsx>{`
+      <style>{`
         @keyframes spin {
           from { transform: rotate(0deg); }
           to { transform: rotate(360deg); }

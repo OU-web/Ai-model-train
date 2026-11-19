@@ -1,4 +1,4 @@
-import React from "react";
+import { useStatus } from "../lib/store";
 import { StatCard, Bar, StatusPill } from "./Stat";
 
 export function Dashboard({ onNavigate }: { onNavigate: (v: any) => void }) {
@@ -54,12 +54,12 @@ export function Dashboard({ onNavigate }: { onNavigate: (v: any) => void }) {
           <div className="card-title">System</div>
           <div className="stat-row">
             <span>CPU</span>
-            <Bar percent={s?.system.cpu_percent} />
+            <Bar percent={s?.system.cpu_percent ?? null} />
             <span className="num">{s?.system.cpu_percent ?? "—"}%</span>
           </div>
           <div className="stat-row">
             <span>RAM</span>
-            <Bar percent={s?.system.memory_percent} color="#4aa3ff" />
+            <Bar percent={s?.system.memory_percent ?? null} color="#4aa3ff" />
             <span className="num">
               {s?.system.memory_used_mb && s?.system.memory_total_mb
                 ? `${Math.round(s.system.memory_used_mb)} / ${Math.round(s.system.memory_total_mb)} MB`
@@ -68,7 +68,7 @@ export function Dashboard({ onNavigate }: { onNavigate: (v: any) => void }) {
           </div>
           <div className="stat-row">
             <span>GPU</span>
-            <Bar percent={s?.system.gpu_memory_percent} />
+            <Bar percent={s?.system.gpu_memory_percent ?? null} />
             <span className="num">
               {s?.system.gpu_name
                 ? `${s.system.gpu_name} · ${s.system.gpu_memory_percent ?? "—"}%`
@@ -110,7 +110,5 @@ export function Dashboard({ onNavigate }: { onNavigate: (v: any) => void }) {
 
 // small helper to avoid circular import issues
 function useStatusLocal() {
-  // re-export from store
-  const { useStatus } = require("../lib/store");
   return { status: useStatus()[0] };
 }
