@@ -73,16 +73,17 @@ test.describe("DOM checks — DESIGN.md Part 1", () => {
   });
 
   test("status dots are visible and non-transparent", async ({ page }) => {
-    const dots = await page.$$(".dot");
-    for (const dot of dots) {
-      if (await dot.isVisible()) {
-        const color = await page.evaluate((el) => {
-          const cs = getComputedStyle(el as HTMLElement);
-          return cs.color || cs.backgroundColor;
-        }, dot);
-        expect(color).toBeTruthy();
-        expect(color).not.toMatch(/^transparent$/);
-      }
+    // V2 status dot is .ws-dot (8px, background set by its tone class).
+    const dots = page.locator(".ws-dot");
+    await expect(dots.first()).toBeAttached();
+    const count = await dots.count();
+    expect(count).toBeGreaterThan(0);
+    for (let i = 0; i < count; i++) {
+      const dot = dots.nth(i);
+      await expect(dot).toBeVisible();
+      const bg = await dot.evaluate((el) => getComputedStyle(el).backgroundColor);
+      expect(bg).toBeTruthy();
+      expect(bg).not.toMatch(/^(transparent|rgba\(0, 0, 0, 0\))$/);
     }
   });
 
@@ -156,17 +157,22 @@ test.describe("DOM checks — DESIGN.md Part 1", () => {
 
   // Step 5: Pills — no text wraps more than 2 lines in a pill
   test("pill labels do not wrap more than 2 lines", async ({ page }) => {
+    await page.goto("http://localhost:5173/#/dashboard");
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.waitForLoadState("networkidle");
-    const pillLines = await page.evaluate(() => {
-      const pills = document.querySelectorAll(".pill");
-      return Array.from(pills).map(p => {
+    const pills = page.locator(".ws-pill");
+    // The dashboard gateway card always renders a .ws-pill; zero pills is a failure, not a pass.
+    await expect(pills.first()).toBeVisible();
+    const count = await pills.count();
+    expect(count).toBeGreaterThan(0);
+    const pillLines = await pills.evaluateAll((els) =>
+      els.map((p) => {
         const cs = getComputedStyle(p);
         const lineHeight = parseFloat(cs.lineHeight);
         const height = p.getBoundingClientRect().height;
         return Math.round(height / lineHeight);
-      });
-    });
+      }),
+    );
+    expect(pillLines.length).toBe(count);
     for (const lines of pillLines) {
       expect(lines).toBeLessThanOrEqual(2);
     }
@@ -184,52 +190,18 @@ test.describe("DOM checks — DESIGN.md Part 1", () => {
 
   // Verify sidebar footer status dots have width > 0
   test("sidebar footer status dots have width > 0", async ({ page }) => {
-    const dots = await page.$$(".sidebar-footer .dot, .status-line .dot");
-    for (const dot of dots) {
-      if (await dot.isVisible()) {
-        const width = await page.evaluate((el) => (el as HTMLElement).getBoundingClientRect().width, dot);
-        expect(width).toBeGreaterThan(0);
-      }
+    const dots = page.locator(".ws-side-foot .ws-dot");
+    await expect(dots.first()).toBeAttached();
+    const count = await dots.count();
+    expect(count).toBeGreaterThan(0);
+    for (let i = 0; i < count; i++) {
+      const dot = dots.nth(i);
+      await expect(dot).toBeVisible();
+      const width = await dot.evaluate((el) => (el as HTMLElement).getBoundingClientRect().width);
+      expect(width).toBeGreaterThan(0);
     }
   });
 
-  // Approve-all checkbox exists in the approval modal
-  test("approval modal has approve-all checkbox", async ({ page }) => {
-    // Submit a task that triggers an approval request
-    await page.locator(".ws-nav a[href='#/agent']").click();
-    await page.waitForTimeout(1000);
-    const textarea = page.locator("textarea").first();
-    await textarea.fill("list files in the current directory");
-    await page.locator("button", { hasText: "Run task" }).first().click();
-    // Wait for an approval_request event to arrive
-    try {
-      await page.waitForSelector(".event-type", { timeout: 8000 });
-    } catch {
-      // No approval event in time — skip assertion
-      return;
-    }
-    const approvalEvent = await page.locator(".event-type", { hasText: "approval request" }).first().count();
-    if (approvalEvent > 0) {
-      const approveAll = page.locator("input[type='checkbox'][aria-label]");
-      // The checkbox should be present in the modal
-      const count = await page.locator("input[type='checkbox']").count();
-      expect(count).toBeGreaterThanOrEqual(1);
-    }
-  });
-
-  // Event stream auto-scrolls within the run console, not the page
-  test("event stream scrolls internally not the page", async ({ page }) => {
-    await page.locator(".ws-nav a[href='#/agent']").click();
-    await page.waitForTimeout(1000);
-    const stream = page.locator(".event-stream").first();
-    const exists = await stream.count();
-    if (exists === 0) return;
-    const hasScroll = await page.evaluate(() => {
-      const el = document.querySelector(".event-stream");
-      if (!el) return false;
-      const cs = window.getComputedStyle(el);
-      return cs.overflowY === "auto" || cs.overflowY === "scroll";
-    });
-    expect(hasScroll).toBe(true);
-  });
+  // The approval modal and the run console (.event-stream, run .pill) need a
+  // task run. They are covered in mocked.spec.ts, where the SSE stream is fixed.
 });

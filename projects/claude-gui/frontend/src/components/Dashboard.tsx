@@ -337,12 +337,12 @@ export function Dashboard() {
               </>
             )}
 
-            <div className="ws-row" style={{ marginTop: 14 }}>
+            <div className="ws-row" style={{ marginTop: 14, gridTemplateColumns: "minmax(0, 1fr)", borderTop: 0, padding: 0 }}>
               <label className="ws-label" htmlFor="dash-launch-project">Project</label>
               <select
                 id="dash-launch-project"
                 className="ws-input"
-                style={{ minWidth: 160, width: "auto" }}
+                style={{ maxWidth: "100%" }}
                 value={launchProject}
                 onChange={(e) => setLaunchProject(e.target.value)}
                 disabled={projects.length === 0}
