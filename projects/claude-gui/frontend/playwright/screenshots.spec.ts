@@ -29,41 +29,33 @@ test("screenshots at 1440, 2560, 390", async ({ page }) => {
 
   // Coding Agent view at 1440
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.locator(".nav-item[title='Coding Agent']").click();
+  await page.locator(".ws-nav a[href='#/agent']").click();
   await page.waitForTimeout(1000);
   await page.screenshot({ path: path.join(screensDir, "coding-agent-1440.png") });
 
   // Jarvis view at 1440
-  await page.locator(".nav-item[title='Jarvis']").click();
+  await page.locator(".ws-nav a[href='#/jarvis']").click();
   await page.waitForTimeout(500);
   await page.screenshot({ path: path.join(screensDir, "jarvis-1440.png") });
 
   // Projects view at 1440
-  await page.locator(".nav-item[title='Projects']").click();
+  await page.locator(".ws-nav a[href='#/dashboard']").click();
   await page.waitForTimeout(500);
   await page.screenshot({ path: path.join(screensDir, "projects-1440.png") });
 
   // Settings view at 1440
-  await page.locator(".nav-item[title='Settings']").click();
+  await page.locator(".ws-nav a[href='#/settings']").click();
   await page.waitForTimeout(500);
   await page.screenshot({ path: path.join(screensDir, "settings-1440.png") });
 
-  // Verify "Open in agent" navigation flow
+  // The old "Open in agent" button lived in the legacy Projects.tsx (not routed any more).
+  // Navigation now goes through the shell nav, so the flow is: go to the agent route.
   await page.goto("http://localhost:5173");
   await page.waitForLoadState("networkidle");
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.waitForTimeout(500);
-
-  // Click first "Open in agent" button on dashboard
-  const openBtn = page.locator(".project-card .btn", { hasText: "Open in agent" }).first();
-  await expect(openBtn).toBeVisible();
-  await openBtn.click();
+  await page.locator(".ws-nav a[href='#/agent']").click();
   await page.waitForTimeout(1000);
-
-  // Should be on Coding Agent view now
-  await page.getByText("Coding Agent").first().waitFor({ state: "visible" });
-  const agentTitle = await page.locator("h1").first().innerText();
-  expect(agentTitle).toContain("Agent");
+  await expect(page).toHaveURL(/#\/agent$/);
 
   // Verify project select has at least one option (excluding placeholder)
   const optionCount = await page.locator("select").first().evaluate(els => {
@@ -72,8 +64,8 @@ test("screenshots at 1440, 2560, 390", async ({ page }) => {
   expect(optionCount).toBeGreaterThanOrEqual(1);
 
   // Verify we're actually on the Coding Agent tab
-  const activeNav = await page.locator(".nav-item.active").first().getAttribute("title");
-  expect(activeNav).toContain("Agent");
+  const activeNav = await page.locator(`.ws-nav a[aria-current="page"]`).first().getAttribute("href");
+  expect(activeNav).toContain("agent");
 
   // Verify files exist
   for (const f of [

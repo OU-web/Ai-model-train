@@ -150,3 +150,31 @@ Known limitations:
 - Undo restores tracked files only and does not remove files the run created. A workspace-wide `git reset --hard` / `git clean` was deliberately not used (it would discard other projects' uncommitted work and untracked user files).
 - Blocked-extension list is a superset of ROADMAP (.com, .vbs, .lnk added).
 - Images in uploads are only useful with a vision-capable model.
+## M7 Verification (2026-11-19)
+
+Build command (the plan's `--prefix projects/claude-gui/frontend` is wrong: `frontend/` has no package.json):
+`cd projects/claude-gui && npm run build` (run from the workspace root). Output: `dist/`, ignored by git.
+
+Checks run this session:
+- `PYTHONIOENCODING=utf-8 python -m pytest projects/claude-gui/backend -q` from the workspace root: 448 passed, 1 skipped, 2 deselected, 4 xfailed.
+- `npx tsc --noEmit -p tsconfig.json` (project root): exit 0.
+- `npm run build`: exit 0.
+- `node scripts/visual-check.mjs` (backend on 8000, Vite on 5173): all 8 page/width combinations have 0 px horizontal overflow, 0 unlabeled icon buttons, 0 console errors. Screenshots and report: `frontend/docs/screens/` (`*-desktop.png`, `*-mobile.png`, `report.json`).
+
+Fixed this round:
+- `.ws-agent` ignored `[hidden]`, so the agent view showed on Settings. Added `.ws-agent[hidden] { display: none; }` in `workspace.css`.
+- `authMethod: "none"` was reported as status "ok". `auth_probe.py` now reports it as "unknown". New test `test_not_logged_in_is_unknown_not_ok`. Settings accounts now show "Unknown".
+- Integration rows wrapped badly on mobile. `.ws-disabled-row` is now flex with wrap.
+
+Caveats (not verified):
+- Full-page screenshots show the sticky save bar mid-page. This is most likely a capture artifact (the bar is viewport-fixed at 900 px). Not confirmed with a viewport-only capture.
+- Jarvis page reports `mono: false`. The page sets no monospace text, so this is expected, not a failure.
+- Not exercised: Composer attach (button, drag and drop, paste, chips), footer gateway and Claude Pro % dots, Dashboard states (stale, reset, error per card), Settings 422 field mapping, Unrestricted confirm dialog, and the Undo dialog flow. The M7b checkboxes in PLAN.md are left unticked because of this.
+- SDK usage key names are unverified against a live run. Grep-based tests check literal names only.
+- Undo trashes new files before restoring the checkpoint. A failed restore can leave files in trash.
+- Dashboard spend is shown as tokens plus estimated API value, not INR.
+- Claude Pro launch uses the first project from `api.getProjects()` unless the Dashboard selector is changed.
+- "Unknown" cannot distinguish "not set up" from "could not probe".
+- Dead code, not deleted: `frontend/src/components/StatusPill.tsx` (legacy Dashboard), `Projects.tsx`. `frontend/src/index.css` may be unused.
+- Fixed: the Vite CJS warning is gone. The config is now `vite.config.mts` (renamed, not deleted). Build shows no CJS warning.
+- Milestone names M9, M11 and M17 on the Integrations rows are taken from the plan and not confirmed.

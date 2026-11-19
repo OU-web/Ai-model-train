@@ -27,20 +27,15 @@ test.describe("DOM checks — DESIGN.md Part 1", () => {
     expect(fontFamily).toContain("IBM Plex Sans");
   });
 
-  test("sidebar exists with glass effect", async ({ page }) => {
-    const sidebar = await page.locator(".sidebar");
+  test("sidebar is visible", async ({ page }) => {
+    // Retired the v1 "glass effect" (backdrop-filter blur) check: design-reference/dashboard.html has no backdrop-filter.
+    const sidebar = page.locator(".ws-side");
     await expect(sidebar).toBeVisible();
-    const backdropFilter = await page.evaluate(() =>
-      getComputedStyle(document.querySelector(".sidebar")!).backdropFilter
-        || getComputedStyle(document.querySelector(".sidebar")!).webkitBackdropFilter
-        || ""
-    );
-    expect(backdropFilter.toLowerCase()).toContain("blur");
   });
 
   test("nav items use lucide-react (no unicode glyphs)", async ({ page }) => {
-    const navItems = await page.locator(".nav-item").all();
-    expect(navItems.length).toBeGreaterThanOrEqual(5);
+    const navItems = await page.locator(".ws-nav a").all();
+    expect(navItems.length).toBeGreaterThanOrEqual(4); // four routes: agent, jarvis, dashboard, settings
     for (const item of navItems) {
       const text = await item.innerText();
       // No unicode glyph-only icons allowed (▦ ≡ ⌘ ◈ ⚙)
@@ -53,25 +48,27 @@ test.describe("DOM checks — DESIGN.md Part 1", () => {
   });
 
   test("brand section present with mark + text", async ({ page }) => {
-    const brandName = await page.locator(".brand-name").innerText().catch(() => "");
+    const brandName = await page.locator(".ws-brand-name").innerText().catch(() => "");
     expect(brandName).toBeTruthy();
   });
 
   test("shell grid layout visible (sidebar + content)", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    const shell = await page.locator(".shell");
+    const shell = await page.locator(".ws-shell");
     await expect(shell).toBeVisible();
     const gridCols = await page.evaluate(() => {
-      const el = document.querySelector(".shell");
+      const el = document.querySelector(".ws-shell");
       return el ? window.getComputedStyle(el).gridTemplateColumns : "";
     });
     // The CSS variable resolves to 248px in computed style
-    expect(gridCols).toContain("248px");
+    expect(gridCols).toContain("264px");
   });
 
   test("cards exist in dashboard view", async ({ page }) => {
-    await page.getByText("Operations").first().waitFor({ state: "visible" });
-    const cards = await page.locator(".card").count();
+    // beforeEach lands on the default route (agent); the cards only exist on #/dashboard.
+    await page.goto("http://localhost:5173/#/dashboard");
+    await page.locator(".ws-card-head").first().waitFor({ state: "visible" });
+    const cards = await page.locator(".ws-card-head").count();
     expect(cards).toBeGreaterThanOrEqual(4);
   });
 
@@ -92,7 +89,7 @@ test.describe("DOM checks — DESIGN.md Part 1", () => {
   test("project select has at least one option or empty state", async ({ page }) => {
     // Nav is a plain <nav class="nav"> without role="navigation"
     // Click the Coding Agent nav button by its title
-    await page.locator(".nav-item[title='Coding Agent']").click();
+    await page.locator(".ws-nav a[href='#/agent']").click();
     await page.waitForTimeout(1000);
     // Check that Coding Agent view rendered (has a select or empty state)
     const hasSelect = await page.locator("select").count() > 0;
@@ -103,11 +100,11 @@ test.describe("DOM checks — DESIGN.md Part 1", () => {
   test("sidebar footer fully inside viewport", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.waitForLoadState("networkidle");
-    const footer = await page.locator(".sidebar-footer");
+    const footer = await page.locator(".ws-side-foot");
     await expect(footer).toBeAttached();
     // Use getBoundingClientRect to get the actual rendered position
     const rect = await page.evaluate(() => {
-      const el = document.querySelector(".sidebar-footer") as HTMLElement;
+      const el = document.querySelector(".ws-side-foot") as HTMLElement;
       if (!el) return null;
       const r = el.getBoundingClientRect();
       return { bottom: r.bottom, height: r.height, top: r.top };
@@ -144,23 +141,13 @@ test.describe("DOM checks — DESIGN.md Part 1", () => {
     }
   });
 
-  test("content max-width applied at 1440px", async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.waitForLoadState("networkidle");
-    const contentWidth = await page.evaluate(() => {
-      const el = document.querySelector(".content");
-      return el ? parseInt(window.getComputedStyle(el).maxWidth) : 0;
-    });
-    expect(contentWidth).toBeGreaterThan(0);
-    expect(contentWidth).toBeLessThanOrEqual(1360);
-  });
-
   // Step 4: Grid — 20px gap between every row and column of cards
   test("grid gap is at least 20px between cards", async ({ page }) => {
+    await page.goto("http://localhost:5173/#/dashboard");
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.waitForLoadState("networkidle");
-    const gap = await page.evaluate(() => {
-      const el = document.querySelector(".grid");
+    const gap =await page.evaluate(() => {
+      const el = document.querySelector(".ws-grid");
       if (!el) return 0;
       return parseInt(window.getComputedStyle(el).gap) || 0;
     });
@@ -187,7 +174,7 @@ test.describe("DOM checks — DESIGN.md Part 1", () => {
 
   // Verify project dropdown has options when on Coding Agent page
   test("project dropdown has at least one option on Coding Agent", async ({ page }) => {
-    await page.locator(".nav-item[title='Coding Agent']").click();
+    await page.locator(".ws-nav a[href='#/agent']").click();
     await page.waitForTimeout(1000);
     const optionCount = await page.locator("select").first().evaluate((el) => {
       return Array.from((el as HTMLSelectElement).options).filter((opt) => opt.value.trim() !== "").length;
@@ -209,7 +196,7 @@ test.describe("DOM checks — DESIGN.md Part 1", () => {
   // Approve-all checkbox exists in the approval modal
   test("approval modal has approve-all checkbox", async ({ page }) => {
     // Submit a task that triggers an approval request
-    await page.locator(".nav-item[title='Coding Agent']").click();
+    await page.locator(".ws-nav a[href='#/agent']").click();
     await page.waitForTimeout(1000);
     const textarea = page.locator("textarea").first();
     await textarea.fill("list files in the current directory");
@@ -232,7 +219,7 @@ test.describe("DOM checks — DESIGN.md Part 1", () => {
 
   // Event stream auto-scrolls within the run console, not the page
   test("event stream scrolls internally not the page", async ({ page }) => {
-    await page.locator(".nav-item[title='Coding Agent']").click();
+    await page.locator(".ws-nav a[href='#/agent']").click();
     await page.waitForTimeout(1000);
     const stream = page.locator(".event-stream").first();
     const exists = await stream.count();

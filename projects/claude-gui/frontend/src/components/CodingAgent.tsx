@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { api, getToken } from "../lib/api";
+import { api, type UploadedFile } from "../lib/api";
 import {
   Play,
   Loader2,
@@ -16,7 +16,6 @@ import {
   XCircle,
   AlertCircle,
   Zap,
-  Clock,
   Paperclip,
   Image,
   FileText,
@@ -28,12 +27,12 @@ interface Project {
   last_modified: string;
 }
 
-interface UploadedFile {
-  file_id: string;
-  filename: string;
-  content_type: string;
-  size: number;
-}
+// Mirrors the backend limits in routes/agent.py and the plan: 10 files, 25 MB each.
+const MAX_FILES = 10;
+const MAX_FILE_BYTES = 25 * 1024 * 1024;
+const IMAGE_EXT = /\.(png|jpe?g|gif|webp|svg|bmp)$/i;
+
+export type Autonomy = "ask" | "auto" | "unrestricted";
 
 interface AgentEvent {
   type:
@@ -115,11 +114,24 @@ function ApprovalModal({ approval, onApprove, autoApproveAll, onToggleAutoApprov
   );
 }
 
-export function CodingAgent({ initialProject }: { initialProject?: string } = {}) {
+export function CodingAgent({
+  initialProject,
+  autonomy = "ask",
+  confirmUnrestricted = false,
+  onTaskChange,
+}: {
+  initialProject?: string;
+  autonomy?: Autonomy;
+  confirmUnrestricted?: boolean;
+  onTaskChange?: (taskId: string | null) => void;
+} = {}) {
   const [prompt, setPrompt] = useState("");
   const [project, setProject] = useState<string | undefined>(undefined);
   const [maxTurns, setMaxTurns] = useState(20);
   const [taskId, setTaskId] = useState<string | null>(null);
+  useEffect(() => {
+    onTaskChange?.(taskId);
+  }, [taskId, onTaskChange]);
   const [taskStatus, setTaskStatus] = useState<string | null>(null);
   const [turnCount, setTurnCount] = useState(0);
   const [elapsed, setElapsed] = useState(0);
@@ -141,44 +153,61 @@ export function CodingAgent({ initialProject }: { initialProject?: string } = {}
   });
   const streamRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const elapsedIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const elapsedIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [expandedEvents, setExpandedEvents] = useState<Set<number>>(new Set());
   const [attachments, setAttachments] = useState<UploadedFile[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  async function handleFileUpload(file: File): Promise<UploadedFile> {
-    const token = await getToken();
-    if (!token) throw new Error("No API token available");
-    const formData = new FormData();
-    formData.append("file", file);
-    const resp = await fetch("/api/v1/jarvis/upload", {
-      method: "POST",
-      headers: { "X-API-TOKEN": token },
-      body: formData,
-    });
-    if (!resp.ok) {
-      const err = await resp.text();
-      throw new Error(err || `HTTP ${resp.status}`);
+  // Uploads go to projects/<project>/inputs/ first; the task then carries the saved paths.
+  async function uploadFiles(incoming: File[]) {
+    if (!project || incoming.length === 0 || busy || uploading) return;
+    const room = MAX_FILES - attachments.length;
+    if (room <= 0) {
+      setError(`A task can take at most ${MAX_FILES} attachments.`);
+      return;
     }
-    return resp.json();
+    const tooBig = incoming.filter((f) => f.size > MAX_FILE_BYTES);
+    if (tooBig.length > 0) {
+      setError(`Skipped ${tooBig.map((f) => f.name).join(", ")}: each file must be 25 MB or smaller.`);
+    }
+    const batch = incoming.filter((f) => f.size <= MAX_FILE_BYTES).slice(0, room);
+    if (batch.length === 0) return;
+    setUploading(true);
+    setError(null);
+    try {
+      const res = await api.uploadFiles(project, autonomy, batch, confirmUnrestricted);
+      setAttachments((prev) => [...prev, ...res.files]);
+    } catch (err: any) {
+      setError(`Upload failed: ${err.message}`);
+    } finally {
+      setUploading(false);
+    }
   }
 
   async function onFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
-    const files = e.target.files;
-    if (!files) return;
-    for (const file of Array.from(files)) {
-      try {
-        const uploaded = await handleFileUpload(file);
-        setAttachments((prev) => [...prev, uploaded]);
-      } catch (e: any) {
-        setError(`Upload failed: ${e.message}`);
-      }
-    }
+    const files = Array.from(e.target.files ?? []);
     if (e.target) e.target.value = "";
+    await uploadFiles(files);
   }
 
-  function removeAttachment(fileId: string) {
-    setAttachments((prev) => prev.filter((f) => f.file_id !== fileId));
+  function onDrop(e: React.DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    setDragOver(false);
+    void uploadFiles(Array.from(e.dataTransfer.files));
+  }
+
+  function onPaste(e: React.ClipboardEvent<HTMLTextAreaElement>) {
+    const pasted = Array.from(e.clipboardData.files);
+    if (pasted.length > 0) {
+      e.preventDefault();
+      void uploadFiles(pasted);
+    }
+  }
+
+  function removeAttachment(path: string) {
+    setAttachments((prev) => prev.filter((f) => f.path !== path));
   }
 
   // Load projects from backend using api client (with token)
@@ -221,8 +250,8 @@ export function CodingAgent({ initialProject }: { initialProject?: string } = {}
 
   async function submit() {
     const text = prompt.trim();
-    if (!text && attachments.length === 0) return;
-    if (busy) return;
+    if (!text || !project) return;
+    if (busy || uploading) return;
     setError(null);
     setBusy(true);
     setTaskId(null);
@@ -231,15 +260,14 @@ export function CodingAgent({ initialProject }: { initialProject?: string } = {}
     setApproval(null);
     setTurnCount(0);
     setElapsed(0);
-    const attachmentText = attachments.length > 0
-      ? "\n\n[Attached files: " + attachments.map((a) => a.filename).join(", ") + "]"
-      : "";
-    const fullPrompt = text + attachmentText;
     try {
       const res = await api.submitTask({
-        prompt: fullPrompt,
+        prompt: text,
         project,
         max_turns: maxTurns,
+        autonomy,
+        confirm_unrestricted: confirmUnrestricted,
+        attachments: attachments.map((a) => a.path),
       });
       setTaskId(res.task_id);
       setTaskStatus(res.status);
@@ -333,7 +361,13 @@ export function CodingAgent({ initialProject }: { initialProject?: string } = {}
       </header>
 
       {/* Task submission form */}
-      <div className="card animate-fade-up">
+      <div
+        className="card animate-fade-up"
+        onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={onDrop}
+        style={dragOver ? { outline: "2px dashed var(--accent)", outlineOffset: 4 } : undefined}
+      >
         <div className="card-title">New task</div>
         <div className="field">
           <label>Project</label>
@@ -364,6 +398,7 @@ export function CodingAgent({ initialProject }: { initialProject?: string } = {}
           <textarea
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
+            onPaste={onPaste}
             placeholder="Describe what the agent should do…"
             rows={4}
             disabled={busy}
@@ -373,13 +408,13 @@ export function CodingAgent({ initialProject }: { initialProject?: string } = {}
         {attachments.length > 0 && (
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8, paddingBottom: 8 }}>
             {attachments.map((a) => (
-              <div key={a.file_id} style={{ display: "flex", alignItems: "center", gap: 8, background: "var(--bg-1)", border: "1px solid var(--line)", borderRadius: "var(--r-m)", padding: "6px 10px" }}>
+              <div key={a.path} style={{ display: "flex", alignItems: "center", gap: 8, background: "var(--bg-1)", border: "1px solid var(--line)", borderRadius: "var(--r-m)", padding: "6px 10px" }}>
                 <span style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 24, height: 24, background: "var(--accent-soft)", borderRadius: "var(--r-s)", color: "var(--accent)" }}>
-                  {a.content_type.startsWith("image/") ? <Image className="nav-icon" style={{ width: 14, height: 14 }} /> : <FileText className="nav-icon" style={{ width: 14, height: 14 }} />}
+                  {IMAGE_EXT.test(a.name) ? <Image className="nav-icon" style={{ width: 14, height: 14 }} /> : <FileText className="nav-icon" style={{ width: 14, height: 14 }} />}
                 </span>
-                <span style={{ fontSize: 12, maxWidth: 200, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{a.filename}</span>
+                <span style={{ fontSize: 12, maxWidth: 200, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{a.name}</span>
                 <span style={{ fontSize: 11, color: "var(--text-3)" }}>{(a.size / 1024).toFixed(1)} KB</span>
-                <button onClick={() => removeAttachment(a.file_id)} style={{ background: "none", border: "none", color: "var(--text-3)", cursor: "pointer", padding: 2 }} title="Remove">
+                <button onClick={() => removeAttachment(a.path)} aria-label={`Remove ${a.name}`} style={{ background: "none", border: "none", color: "var(--text-3)", cursor: "pointer", padding: 2 }} title="Remove">
                   <X className="nav-icon" style={{ width: 14, height: 14 }} />
                 </button>
               </div>
@@ -401,7 +436,7 @@ export function CodingAgent({ initialProject }: { initialProject?: string } = {}
             />
           </div>
           <div className="field actions" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            <button className="btn" onClick={submit} disabled={busy || (!prompt.trim() && attachments.length === 0)} style={{ flex: 1 }}>
+            <button className="btn" onClick={submit} disabled={busy || uploading || !prompt.trim() || !project} style={{ flex: 1 }}>
               {busy ? (
                 <>
                   <Loader2 className="nav-icon" style={{ animation: "spin 1s linear infinite" }} />
@@ -426,11 +461,11 @@ export function CodingAgent({ initialProject }: { initialProject?: string } = {}
               className="btn-ghost btn-sm"
               title="Attach file"
               onClick={() => fileInputRef.current?.click()}
-              disabled={busy}
+              disabled={busy || uploading || !project || attachments.length >= MAX_FILES}
               style={{ alignSelf: "stretch" }}
             >
               <Paperclip className="nav-icon" style={{ width: 14, height: 14 }} />
-              Attach files
+              {uploading ? "Uploading…" : "Attach files"}
             </button>
           </div>
         </div>
@@ -510,7 +545,7 @@ export function CodingAgent({ initialProject }: { initialProject?: string } = {}
         </div>
       )}
 
-      <style jsx>{`
+      <style>{`
         @keyframes spin {
           from { transform: rotate(0deg); }
           to { transform: rotate(360deg); }

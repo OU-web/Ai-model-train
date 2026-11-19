@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from "react";
-import { api, getToken } from "../lib/api";
+import { useEffect, useState } from "react";
+import { api } from "../lib/api";
 import { FolderKanban, ExternalLink } from "lucide-react";
 
 interface Project {
