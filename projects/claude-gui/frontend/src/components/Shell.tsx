@@ -2,7 +2,7 @@ import React, { useEffect, useId, useState } from "react";
 import { StoreProvider } from "../lib/store";
 import { api, type AgentRunRow } from "../lib/api";
 import type { Autonomy } from "./CodingAgent";
-import { ChatPanel } from "./ChatPanel";
+import { JarvisPage } from "../pages/jarvis/JarvisPage";
 import { DashboardPage } from "../pages/DashboardPage";
 import { Settings } from "./Settings";
 import { AgentPage, type AgentCommand } from "../pages/agent/AgentPage";
@@ -157,7 +157,7 @@ function ShellInner() {
               confirmUnrestricted={confirmUnrestricted}
             />
           </div>
-          {route === "jarvis" && <ChatPanel />}
+          {route === "jarvis" && <JarvisPage />}
           {route === "dashboard" && <DashboardPage />}
           {route === "settings" && <Settings />}
         </main>
