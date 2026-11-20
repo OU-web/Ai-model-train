@@ -4,7 +4,7 @@ import { api, type AgentRunRow } from "../lib/api";
 import type { Autonomy } from "./CodingAgent";
 import { JarvisPage } from "../pages/jarvis/JarvisPage";
 import { DashboardPage } from "../pages/DashboardPage";
-import { Settings } from "./Settings";
+import { SettingsPage } from "../pages/settings/SettingsPage";
 import { AgentPage, type AgentCommand } from "../pages/agent/AgentPage";
 import { AppSidebar, ROUTES, type Route } from "./AppSidebar";
 import "../workspace.css";
@@ -159,7 +159,7 @@ function ShellInner() {
           </div>
           {route === "jarvis" && <JarvisPage />}
           {route === "dashboard" && <DashboardPage />}
-          {route === "settings" && <Settings />}
+          {route === "settings" && <SettingsPage />}
         </main>
       </div>
 
