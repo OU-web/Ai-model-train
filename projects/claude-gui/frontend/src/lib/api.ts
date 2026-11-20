@@ -276,10 +276,24 @@ export interface Project {
   last_modified: string;
 }
 
+export interface TreeEntry { path: string; type: "file" | "dir"; size?: number }
+export interface ProjectTree { project: string; entries: TreeEntry[]; truncated: boolean }
+export interface ChangedFile { path: string; status: "modified" | "deleted" | "new"; added: number; removed: number }
+export interface ProjectChanges { checkpoint: string | null; files: ChangedFile[] }
+export interface FilePreview {
+  path: string; size: number; binary: boolean; truncated: boolean; content: string | null;
+}
+
 export const api = {
   /** Fetch the workspace project list with token auth. */
   getProjects: () =>
     request<{ projects: Project[] }>("/projects"),
+  projectTree: (name: string) =>
+    request<ProjectTree>(`/projects/${encodeURIComponent(name)}/tree`),
+  projectChanges: (name: string) =>
+    request<ProjectChanges>(`/projects/${encodeURIComponent(name)}/changes`),
+  projectFile: (name: string, path: string) =>
+    request<FilePreview>(`/projects/${encodeURIComponent(name)}/file?path=${encodeURIComponent(path)}`),
   /** Stream coding agent events via SSE */
   streamTask: async (taskId: string, handlers: {
     onEvent: (ev: any) => void;

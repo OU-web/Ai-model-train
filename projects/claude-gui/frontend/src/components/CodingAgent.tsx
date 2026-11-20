@@ -580,7 +580,7 @@ function EventRow({
   const isToolEvent = ["tool_use", "tool_result", "approval_request", "tool_denied"].includes(ev.type);
 
   return (
-    <div className="ws-event" style={{ borderLeftColor: color }}>
+    <div className="ws-event">
       <div className="ws-event-head">
         <span className="ws-event-icon">{icon}</span>
         <span className="ws-event-type" style={{ color }}>

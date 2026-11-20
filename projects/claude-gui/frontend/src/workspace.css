@@ -339,7 +339,7 @@ button { cursor: pointer; background: none; border: none; }
 .ws-run-meta { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .ws-events { display: flex; flex-direction: column; gap: 8px; max-height: 60vh; overflow: auto; min-width: 0; }
 .ws-event {
-  background: var(--bg-3); border: 1px solid var(--card-line); border-left-width: 3px; border-radius: 10px;
+  background: var(--bg-3); border: 1px solid var(--card-line); border-radius: 10px;
   padding: 10px 12px; min-width: 0; animation: slideIn var(--duration-ui) var(--ease) both;
 }
 .ws-event-head { display: flex; align-items: center; gap: 10px; font-size: 13px; min-width: 0; }
@@ -435,8 +435,12 @@ button { cursor: pointer; background: none; border: none; }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes slideUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@keyframes turn { to { transform: rotate(360deg); } }
+@keyframes breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+@keyframes bar { 0%, 100% { transform: scaleY(.45); } 50% { transform: scaleY(1); } }
 
 @media (prefers-reduced-motion: reduce) {
   .ws-fill { transition: none; }
   .ws-event, .ws-msg, .ws-skeleton, .ws-btn .ws-spin, .ws-cursor { animation: none; }
+  .ws-orb-ring, .ws-orb-core, .ws-bar { animation: none !important; }
 }
