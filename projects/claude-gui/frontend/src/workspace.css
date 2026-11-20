@@ -1,8 +1,53 @@
 /*
- * Workspace layout (M7b). Class names use the `ws-` prefix so they never collide with styles.css.
- * Colour tokens come from the :root block in styles.css (--bg-0 … --accent).
- * Values follow design-reference/dashboard.html.
+ * Workspace stylesheet (M7c). The only global stylesheet: fonts, :root tokens, base reset
+ * and every `ws-` class used by the app. Values follow design-reference/*.html.
  */
+
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
+
+:root {
+  --bg-0: #06080b;
+  --bg-1: #0b0e13;
+  --bg-2: #10141b;
+  --bg-3: #171c25;
+  --line: rgba(255, 255, 255, 0.07);
+  --line-strong: rgba(255, 255, 255, 0.12);
+  --text-1: #eceff4;
+  --text-2: #a3acba;
+  --text-3: #7a8596;
+  --accent: #c8a15a;
+  --accent-soft: rgba(200, 161, 90, 0.14);
+  --on-accent: #1a1305;
+  --ok: #3fb27f;
+  --warn: #e0a43a;
+  --bad: #e5534b;
+  --info: #7fb0e8;
+  --r-s: 8px;
+  --r-m: 12px;
+  --r-l: 18px;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --duration-micro: 180ms;
+  --duration-ui: 300ms;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body, #root { height: 100%; }
+body {
+  background: var(--bg-0);
+  color: var(--text-1);
+  font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; background: none; border: none; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 4px; }
 
 .ws-shell {
   --ok: #3fb27f;
@@ -241,6 +286,124 @@
 
 .ws-footnote { font-size: 12px; color: var(--text-3); margin-top: 18px; }
 
+/* Form fields (agent composer, chat input) */
+.ws-field { display: grid; gap: 6px; min-width: 0; }
+.ws-label { font-size: 12px; color: var(--text-3); font-weight: 500; }
+.ws-select, .ws-textarea, .ws-number {
+  width: 100%; background: var(--bg-0); color: var(--text-1);
+  border: 1px solid var(--card-line); border-radius: 10px; padding: 9px 12px; font: inherit; font-size: 14px;
+}
+.ws-select:disabled, .ws-textarea:disabled, .ws-number:disabled { opacity: 0.6; }
+.ws-select { cursor: pointer; }
+.ws-textarea { min-height: 96px; resize: vertical; font-family: "IBM Plex Mono", monospace; font-size: 13px; line-height: 1.5; }
+.ws-number { max-width: 120px; font-family: "IBM Plex Mono", monospace; }
+.ws-field-row { display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap; }
+.ws-btn-ghost { background: transparent; border: 1px solid transparent; color: var(--text-2); }
+.ws-btn-ghost:hover:not(:disabled) { color: var(--accent); border-color: var(--card-line); }
+.ws-btn-ghost:disabled { opacity: 0.5; cursor: not-allowed; }
+.ws-btn-ghost.small { padding: 4px 10px; min-height: 30px; font-size: 12px; }
+.ws-btn .ws-spin { display: inline-block; vertical-align: -3px; margin-right: 6px; animation: spin 0.9s linear infinite; }
+
+/* Agent composer */
+.ws-composer {
+  background: var(--bg-2); border: 1px solid var(--card-line); border-radius: 14px; padding: 16px;
+  display: grid; gap: 14px; min-width: 0; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+.ws-composer.drag { outline: 1px dashed var(--accent); outline-offset: 4px; }
+.ws-composer-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.ws-composer-actions .ws-btn { display: inline-flex; align-items: center; }
+.ws-composer-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.ws-composer h2 { font-size: 15px; font-weight: 600; margin: 0; }
+.ws-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ws-chip {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
+  padding: 3px 4px 3px 10px; border-radius: 999px; font-size: 12px;
+  background: var(--bg-3); border: 1px solid var(--card-line); color: var(--text-2);
+}
+.ws-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+.ws-chip button {
+  width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%;
+  color: var(--text-3);
+}
+.ws-chip button:hover { color: var(--text-1); background: var(--bg-2); }
+.ws-skeleton {
+  height: 36px; border-radius: 10px;
+  background: linear-gradient(90deg, var(--bg-3) 25%, var(--bg-2) 50%, var(--bg-3) 75%);
+  background-size: 200% 100%; animation: shimmer 1.4s linear infinite;
+}
+.ws-mono { font-family: "IBM Plex Mono", monospace; font-size: 12px; color: var(--text-2); }
+
+/* Run card and event stream */
+.ws-run-card { display: grid; gap: 12px; }
+.ws-run-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.ws-run-meta { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ws-events { display: flex; flex-direction: column; gap: 8px; max-height: 60vh; overflow: auto; min-width: 0; }
+.ws-event {
+  background: var(--bg-3); border: 1px solid var(--card-line); border-left-width: 3px; border-radius: 10px;
+  padding: 10px 12px; min-width: 0; animation: slideIn var(--duration-ui) var(--ease) both;
+}
+.ws-event-head { display: flex; align-items: center; gap: 10px; font-size: 13px; min-width: 0; }
+.ws-event-icon { display: inline-flex; flex: none; }
+.ws-event-type { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-2); }
+.ws-event-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-1); }
+.ws-event-body { margin-top: 6px; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-1); }
+.ws-event-detail { margin-top: 10px; display: grid; gap: 8px; }
+.ws-event-expand { margin-left: auto; font-size: 12px; color: var(--text-3); }
+.ws-event-expand:hover { color: var(--accent); }
+.ws-empty {
+  display: grid; justify-items: center; text-align: center; gap: 10px; padding: 36px 20px; color: var(--text-2);
+}
+.ws-empty-icon {
+  width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center;
+  background: var(--accent-soft); color: var(--accent);
+}
+.ws-empty-hint { font-size: 13px; color: var(--text-3); max-width: 42ch; }
+
+/* Pre and command blocks */
+.ws-command-block {
+  margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--bg-0); border: 1px solid var(--card-line);
+  font-family: "IBM Plex Mono", monospace; font-size: 12px; color: var(--text-1);
+  white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto;
+}
+
+/* Approval dialog parts */
+.ws-dialog-head { display: flex; align-items: center; gap: 10px; color: var(--warn); }
+.ws-dialog-head h2 { color: var(--text-1); }
+.ws-dialog-body { display: grid; gap: 10px; margin-top: 12px; font-size: 14px; }
+.ws-dialog-foot { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; margin-top: 18px; }
+
+/* Jarvis chat */
+.ws-chat {
+  display: flex; flex-direction: column; min-height: 460px; height: calc(100vh - 140px);
+  background: var(--bg-2); border: 1px solid var(--card-line); border-radius: 14px; overflow: hidden; min-width: 0;
+}
+.ws-chat-head { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--card-line); flex-wrap: wrap; }
+.ws-chat-head h2 { font-size: 16px; font-weight: 600; margin: 0; }
+.ws-chat-head .ws-card-sub { margin: 0; }
+.ws-chat-mark {
+  width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; flex: none;
+  background: var(--accent-soft); color: var(--accent);
+}
+.ws-chat-title { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.ws-chat-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ws-chat-actions .ws-select { width: 180px; padding: 6px 10px; font-size: 13px; }
+.ws-chat-scroll { flex: 1; overflow: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+.ws-msg { display: grid; gap: 4px; max-width: 78ch; animation: fadeUp var(--duration-micro) var(--ease) both; }
+.ws-msg.user { justify-self: end; text-align: left; }
+.ws-msg-role { font-size: 12px; color: var(--text-3); }
+.ws-msg-body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.55; }
+.ws-msg.user .ws-msg-body { background: var(--bg-3); border-radius: 12px; padding: 10px 12px; }
+.ws-thinking { font-size: 12px; color: var(--text-3); }
+.ws-thinking summary { cursor: pointer; }
+.ws-thinking pre { margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: var(--bg-0); white-space: pre-wrap; overflow-wrap: anywhere; font-family: "IBM Plex Mono", monospace; }
+.ws-cursor { color: var(--accent); animation: blink 1s steps(1) infinite; }
+.ws-chat-input { border-top: 1px solid var(--card-line); padding: 12px 16px; display: grid; gap: 8px; }
+.ws-chat-input .ws-textarea { min-height: 48px; font-family: inherit; font-size: 14px; }
+.ws-chat-input-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ws-chat-input-actions > div { display: flex; align-items: center; gap: 6px; }
+.ws-dot.info { background: var(--info); }
+.ws-pill.info { color: var(--info); border-color: rgba(127, 176, 232, 0.35); background: rgba(127, 176, 232, 0.1); }
+
 /* Responsive: phone width has no horizontal page scroll; tables scroll inside their card */
 @media (max-width: 900px) {
   .ws-shell { grid-template-columns: minmax(0, 1fr); }
@@ -265,6 +428,15 @@
   .ws-input { max-width: 100%; }
 }
 
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes blink { 50% { opacity: 0; } }
+@keyframes fadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes slideIn { from { opacity: 0; transform: translateX(-6px); } to { opacity: 1; transform: none; } }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes slideUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
 @media (prefers-reduced-motion: reduce) {
   .ws-fill { transition: none; }
+  .ws-event, .ws-msg, .ws-skeleton, .ws-btn .ws-spin, .ws-cursor { animation: none; }
 }

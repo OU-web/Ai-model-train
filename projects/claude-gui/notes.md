@@ -199,3 +199,28 @@ Known issue: `screenshots.spec.ts` (older) and `m7b-screens.spec.ts` both write 
 Screenshots in `frontend/docs/screens/` from this milestone: `dashboard-{1440,390}.png`, `agent-{1440,390}.png`, `jarvis-{1440,390}.png`, `settings-unsaved-{1440,390}.png`. Older files left in place pending a decision: `agent-desktop.png`, `agent-mobile.png`, `coding-agent-1440.png`, `dashboard-2560.png`, `dashboard-desktop.png`, `dashboard-mobile.png`, `jarvis-desktop.png`, `jarvis-mobile.png`, `projects-1440.png`, `settings-1440.png`, `settings-desktop.png`, `settings-mobile.png`, `report.json`.
 
 `src/styles.css` is still live: `main.tsx` imports it and `CodingAgent.tsx` uses its v1 classes (`.pill`, `.event-stream`, `.modal-overlay`, `.btn`).
+
+## M7c Cleanup and real UI tests (2026-11-20, request 6880)
+
+**Test counts (run in this session):** pytest `python -m pytest projects/claude-gui/backend -q` gave 455 passed, 1 skipped, 2 deselected, 4 xfailed. `npm run build` passed. Playwright (`npx playwright test --reporter=list`, config at `playwright.config.ts`) gave 54 passed, 0 failed.
+
+**Changes**
+- `frontend/playwright/screenshots.spec.ts` deleted. It also wrote the dashboard PNGs, so it overwrote the M7b report output. `m7b-screens.spec.ts` is now the only screenshot writer and produces the 8 files kept in `frontend/docs/screens/` (dashboard, agent, jarvis, settings-unsaved at 1440 and 390). Older screenshots and `report.json` were removed.
+- `frontend/src/styles.css` (v1 stylesheet) deleted; its import removed from `main.tsx`. Tokens and the IBM Plex fontsource imports now live in `workspace.css`.
+- `CodingAgent.tsx` and `ChatPanel.tsx` moved to `ws-` classes without restyling.
+- `playwright.config.ts` added at the project root: testDir `frontend/playwright`, one worker, no retries, 30 s timeout, baseURL `http://localhost:5173`, Desktop Chrome.
+- Visual change from dropping the old global styles: the ambient gradient and noise on the body are gone, and body `overflow:hidden` is gone. Global input, select, textarea and focus rules were not carried over; inputs now use the `ws-` styles only. The page background is the flat `--bg-0` token.
+- Vacuous focus test in `dom-check.spec.ts` (it checked `disabled !== null`) replaced with a per-route check that computed outline or box-shadow changes on focus for every enabled button.
+- New tests in `frontend/playwright/m7c-ui.spec.ts` (9 tests): agent columns 264 / flexible / 340 at 1440x900; composer drop and paste each add one chip and send an upload; Dashboard Online, Offline and error-with-Retry; Settings Integrations (3 rows) and Security (3 rules).
+- `mocked.spec.ts` and `m7b-screens.spec.ts` selectors updated to the `ws-` markup.
+
+**PLAN_M7.md and PLAN.md ticks**
+- Ticked (M7a): settings_store, settings routes, db, auth_probe (Pro guard), Sources (system, gateway, ollama including the Resolve watcher), dashboard route, undo manifest and preview, Open in Claude Code, settings/status. Each has a backing test in `backend/tests/`.
+- Sources, analytics sub-item: the real gateway endpoint returned HTTP 401 for `curl http://127.0.0.1:31415/api/analytics/summary?range=24h`. The plan says to hide the numbers on 401, and the code does that (`tests/test_usage_gateway.py`). The plan's "record a fixture from the real JSON" step could not be done because no JSON response exists, so the fixture is missing. Only the hide path is covered by a test, using a synthetic server.
+- Left unticked: M7a **Recording**. The field names on the top-level `ResultMessage` (`subtype`, `is_error`, `num_turns`, `total_cost_usd`, `usage`, `model_usage`) were confirmed by reading the installed `claude_agent_sdk/types.py`. The inner keys of `usage` are typed as a plain dict and were not confirmed by a live agent run, which this session did not do. The Jarvis half (`prompt_eval_count`, `eval_count`, `eval_duration`) has tests with fakes, but the Recording box covers both halves, so the box stays open until a live run confirms the keys.
+- Left unticked: the top-level M7b items. Each one has at least one sub-point with no test (the list is in the M7b status line in both plan files). They are tested in part only, so none is fully verified.
+
+**Stat.tsx status:** `frontend/src/components/Stat.tsx` is v1 code with no importers. It was not deleted, because deleting a file needs the user's confirmation. Say the word and it can be removed.
+
+**Things not verified**
+- Dashboard loading skeleton, reset state, mini-chart tooltips and hidden tables, `role="meter"` attributes, runs-table scroll inside its card, `aria-current`, the 10-file / 25 MB composer limit, Coding agent / Jarvis / Usage Settings sections, IBM Plex Mono resolution. These can be covered with more Playwright tests if you want them.
