@@ -206,6 +206,8 @@ button { cursor: pointer; background: none; border: none; }
   display: flex; flex-direction: column; gap: 12px;
 }
 .ws-card.wide { grid-column: 1 / -1; }
+/* Dashboard row cells: the card fills its cell width (cells are sized by flex ratios in DashboardPage). */
+.ws-dash-cell > .ws-card { flex: 1 1 0; min-width: 0; }
 .ws-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .ws-card h2 { font-size: 15px; margin: 0; font-weight: 600; }
 .ws-card-sub { font-size: 12px; color: var(--text-3); margin: 0; }

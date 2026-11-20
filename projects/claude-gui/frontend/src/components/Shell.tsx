@@ -4,7 +4,7 @@ import { api, type DashboardResponse } from "../lib/api";
 import { CodingAgent, type Autonomy } from "./CodingAgent";
 import { CheckpointCard } from "./AgentPanel";
 import { ChatPanel } from "./ChatPanel";
-import { Dashboard } from "./Dashboard";
+import { DashboardPage } from "../pages/DashboardPage";
 import { Settings } from "./Settings";
 import "../workspace.css";
 import { Terminal, Bot, LayoutDashboard, Settings as SettingsIcon } from "lucide-react";
@@ -263,7 +263,7 @@ function ShellInner() {
             <CheckpointCard taskId={taskId} />
           </div>
           {route === "jarvis" && <ChatPanel />}
-          {route === "dashboard" && <Dashboard />}
+          {route === "dashboard" && <DashboardPage />}
           {route === "settings" && <Settings />}
         </main>
       </div>
