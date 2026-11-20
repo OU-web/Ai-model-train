@@ -71,41 +71,40 @@ interface ApprovalModalProps {
 
 function ApprovalModal({ approval, onApprove, autoApproveAll, onToggleAutoApproveAll }: ApprovalModalProps) {
   return (
-    <div className="modal-overlay" onClick={() => onApprove("deny")}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <div className="modal-title">
-            <AlertTriangle className="nav-icon" style={{ color: "var(--warn)" }} />
-            Approval required: {approval.tool_name}
-          </div>
+    <div className="ws-backdrop" onClick={() => onApprove("deny")}>
+      <div
+        className="ws-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="approval-title"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="ws-dialog-head">
+          <AlertTriangle size={18} aria-hidden="true" />
+          <h2 id="approval-title">Approval required: {approval.tool_name}</h2>
         </div>
-        <div className="modal-body">
-          <div style={{ marginBottom: 12 }}>
-            <span className="stat-label">Command</span>
-            <pre className="command-block" style={{ marginTop: 8 }}>{approval.command}</pre>
+        <div className="ws-dialog-body">
+          <div>
+            <span className="ws-label">Command</span>
+            <pre className="ws-command-block" style={{ marginTop: 8 }}>{approval.command}</pre>
           </div>
-          {approval.description && (
-            <div style={{ color: "var(--text-2)", fontSize: 13, lineHeight: 1.5 }}>
-              {approval.description}
-            </div>
-          )}
-          <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 16, cursor: "pointer", fontSize: 12.5, color: "var(--text-2)" }}>
+          {approval.description && <p>{approval.description}</p>}
+          <label className="ws-check">
             <input
               type="checkbox"
               checked={autoApproveAll}
               onChange={onToggleAutoApproveAll}
-              style={{ width: 16, height: 16, accentColor: "var(--accent)" }}
             />
             Approve all future permissions for this session
           </label>
         </div>
-        <div className="modal-footer">
-          <button className="btn-secondary" onClick={() => onApprove("deny")}>
-            <X className="nav-icon" />
+        <div className="ws-dialog-foot">
+          <button className="ws-btn" onClick={() => onApprove("deny")}>
+            <X size={16} aria-hidden="true" />
             Deny
           </button>
-          <button className="btn" onClick={() => onApprove("allow")} autoFocus>
-            <Check className="nav-icon" />
+          <button className="ws-btn primary" onClick={() => onApprove("allow")} autoFocus>
+            <Check size={16} aria-hidden="true" />
             Allow
           </button>
         </div>
@@ -192,7 +191,7 @@ export function CodingAgent({
     await uploadFiles(files);
   }
 
-  function onDrop(e: React.DragEvent<HTMLDivElement>) {
+  function onDrop(e: React.DragEvent<HTMLElement>) {
     e.preventDefault();
     setDragOver(false);
     void uploadFiles(Array.from(e.dataTransfer.files));
@@ -342,49 +341,50 @@ export function CodingAgent({
     return `${m}:${s.toString().padStart(2, "0")}`;
   }
 
+  const statusTone =
+    taskStatus === "completed" ? "ok" : taskStatus === "failed" ? "err" : taskStatus === "running" ? "info" : "";
+  // ws-dot is red by default, so the neutral state uses warn.
+  const dotTone = statusTone === "err" ? "" : statusTone || "warn";
+
   return (
-    <div className="view agent">
-      <header className="view-header">
+    <section className="ws-run-card">
+      <header className="ws-page-head">
         <div>
           <h1>Coding Agent</h1>
-          <div className="sub">
-            Submit tasks · watch live events · approve commands
-          </div>
+          <p>Submit tasks · watch live events · approve commands</p>
         </div>
         {taskId && (
-          <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-            <span className="mono" style={{ color: "var(--text-2)" }}>
-              Turn {turnCount} · {formatTime(elapsed)}
-            </span>
-          </div>
+          <span className="ws-mono">Turn {turnCount} · {formatTime(elapsed)}</span>
         )}
       </header>
 
       {/* Task submission form */}
-      <div
-        className="card animate-fade-up"
+      <section
+        className={`ws-composer${dragOver ? " drag" : ""}`}
+        aria-label="New task"
         onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
         onDragLeave={() => setDragOver(false)}
         onDrop={onDrop}
-        style={dragOver ? { outline: "2px dashed var(--accent)", outlineOffset: 4 } : undefined}
       >
-        <div className="card-title">New task</div>
-        <div className="field">
-          <label>Project</label>
+        <div className="ws-composer-head">
+          <h2>New task</h2>
+        </div>
+        <div className="ws-field">
+          <label className="ws-label" htmlFor="ca-project">Project</label>
           {projectsLoading ? (
-            <div className="skeleton" style={{ height: 40 }} />
+            <div className="ws-skeleton" />
           ) : projectsError ? (
-            <div style={{ display: "flex", alignItems: "center", gap: 8, color: "var(--bad)" }}>
-              <AlertCircle className="nav-icon" />
-              <span className="mono">{projectsError}</span>
-              <button className="btn-ghost btn-sm" onClick={() => window.location.reload()}>Retry</button>
+            <div className="ws-banner danger" style={{ margin: 0 }}>
+              <AlertCircle size={16} aria-hidden="true" />
+              <span className="ws-mono">{projectsError}</span>
+              <button className="ws-btn-ghost small" onClick={() => window.location.reload()}>Retry</button>
             </div>
           ) : projects.length === 0 ? (
-            <select value={project} onChange={(e) => setProject(e.target.value)} disabled>
+            <select id="ca-project" className="ws-select" value={project} onChange={(e) => setProject(e.target.value)} disabled>
               <option value="" disabled>No projects found</option>
             </select>
           ) : (
-            <select value={project} onChange={(e) => setProject(e.target.value)}>
+            <select id="ca-project" className="ws-select" value={project} onChange={(e) => setProject(e.target.value)}>
               {projects.map((p) => (
                 <option key={p.name} value={p.name}>
                   {p.name} ({p.type}) — {p.last_modified}
@@ -393,9 +393,11 @@ export function CodingAgent({
             </select>
           )}
         </div>
-        <div className="field">
-          <label>Task</label>
+        <div className="ws-field">
+          <label className="ws-label" htmlFor="ca-task">Task</label>
           <textarea
+            id="ca-task"
+            className="ws-textarea"
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             onPaste={onPaste}
@@ -406,25 +408,25 @@ export function CodingAgent({
         </div>
         {/* Attachments preview */}
         {attachments.length > 0 && (
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, paddingBottom: 8 }}>
+          <div className="ws-chips">
             {attachments.map((a) => (
-              <div key={a.path} style={{ display: "flex", alignItems: "center", gap: 8, background: "var(--bg-1)", border: "1px solid var(--line)", borderRadius: "var(--r-m)", padding: "6px 10px" }}>
-                <span style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 24, height: 24, background: "var(--accent-soft)", borderRadius: "var(--r-s)", color: "var(--accent)" }}>
-                  {IMAGE_EXT.test(a.name) ? <Image className="nav-icon" style={{ width: 14, height: 14 }} /> : <FileText className="nav-icon" style={{ width: 14, height: 14 }} />}
-                </span>
-                <span style={{ fontSize: 12, maxWidth: 200, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{a.name}</span>
-                <span style={{ fontSize: 11, color: "var(--text-3)" }}>{(a.size / 1024).toFixed(1)} KB</span>
-                <button onClick={() => removeAttachment(a.path)} aria-label={`Remove ${a.name}`} style={{ background: "none", border: "none", color: "var(--text-3)", cursor: "pointer", padding: 2 }} title="Remove">
-                  <X className="nav-icon" style={{ width: 14, height: 14 }} />
+              <div key={a.path} className="ws-chip">
+                {IMAGE_EXT.test(a.name) ? <Image size={14} aria-hidden="true" /> : <FileText size={14} aria-hidden="true" />}
+                <span title={a.name}>{a.name}</span>
+                <span className="ws-mono">{(a.size / 1024).toFixed(1)} KB</span>
+                <button onClick={() => removeAttachment(a.path)} aria-label={`Remove ${a.name}`} title="Remove">
+                  <X size={14} aria-hidden="true" />
                 </button>
               </div>
             ))}
           </div>
         )}
-        <div className="field-row">
-          <div className="field">
-            <label>Max turns</label>
+        <div className="ws-field-row">
+          <div className="ws-field">
+            <label className="ws-label" htmlFor="ca-turns">Max turns</label>
             <input
+              id="ca-turns"
+              className="ws-number"
               type="number"
               min={1}
               max={100}
@@ -435,41 +437,40 @@ export function CodingAgent({
               disabled={busy}
             />
           </div>
-          <div className="field actions" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            <button className="btn" onClick={submit} disabled={busy || uploading || !prompt.trim() || !project} style={{ flex: 1 }}>
-              {busy ? (
-                <>
-                  <Loader2 className="nav-icon" style={{ animation: "spin 1s linear infinite" }} />
-                  Running…
-                </>
-              ) : (
-                <>
-                  <Play className="nav-icon" />
-                  Run task
-                </>
-              )}
-            </button>
-            <input
-              type="file"
-              ref={fileInputRef}
-              onChange={onFileSelect}
-              multiple
-              style={{ display: "none" }}
-              accept="image/*,application/pdf,text/*,application/*,.*"
-            />
-            <button
-              className="btn-ghost btn-sm"
-              title="Attach file"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={busy || uploading || !project || attachments.length >= MAX_FILES}
-              style={{ alignSelf: "stretch" }}
-            >
-              <Paperclip className="nav-icon" style={{ width: 14, height: 14 }} />
-              {uploading ? "Uploading…" : "Attach files"}
-            </button>
-          </div>
         </div>
-      </div>
+        <div className="ws-composer-actions">
+          <input
+            type="file"
+            ref={fileInputRef}
+            onChange={onFileSelect}
+            multiple
+            style={{ display: "none" }}
+            accept="image/*,application/pdf,text/*,application/*,.*"
+          />
+          <button
+            className="ws-btn-ghost small"
+            title="Attach file"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={busy || uploading || !project || attachments.length >= MAX_FILES}
+          >
+            <Paperclip size={14} aria-hidden="true" />
+            {uploading ? "Uploading…" : "Attach files"}
+          </button>
+          <button className="ws-btn primary" onClick={submit} disabled={busy || uploading || !prompt.trim() || !project}>
+            {busy ? (
+              <>
+                <Loader2 size={16} className="ws-spin" aria-hidden="true" />
+                Running…
+              </>
+            ) : (
+              <>
+                <Play size={16} aria-hidden="true" />
+                Run task
+              </>
+            )}
+          </button>
+        </div>
+      </section>
 
       {/* Approval modal */}
       {approval && (
@@ -481,34 +482,22 @@ export function CodingAgent({
         />
       )}
 
-      {error && <div className="banner err animate-fade-up">{error}</div>}
+      {error && <div className="ws-banner danger" role="alert" style={{ margin: 0 }}>{error}</div>}
 
       {/* Live event stream */}
       {events.length > 0 && (
-        <div className="card animate-fade-up" style={{ flex: 1, minHeight: 300 }}>
-          <div className="card-title" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
-            <span>Task {taskId}</span>
-            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-              <span className="mono" style={{ color: "var(--text-2)" }}>
-                Turn {turnCount} · {formatTime(elapsed)}
-              </span>
-              <span
-                className={`pill ${
-                  taskStatus === "completed"
-                    ? "ok"
-                    : taskStatus === "failed"
-                    ? "err"
-                    : taskStatus === "running"
-                    ? "info"
-                    : ""
-                }`}
-              >
-                <span className="dot" />
+        <section className="ws-panel-card ws-run-card" aria-label="Task run">
+          <div className="ws-run-head">
+            <h2>Task {taskId}</h2>
+            <div className="ws-run-meta">
+              <span className="ws-mono">Turn {turnCount} · {formatTime(elapsed)}</span>
+              <span className={`ws-pill ${statusTone}`}>
+                <span className={`ws-dot ${dotTone}`} aria-hidden="true" />
                 {taskStatus || "running"}
               </span>
             </div>
           </div>
-          <div className="event-stream" ref={scrollRef} style={{ flex: 1 }}>
+          <div className="ws-events" ref={scrollRef}>
             {events.map((ev, i) => (
               <EventRow
                 key={i}
@@ -527,45 +516,38 @@ export function CodingAgent({
             ))}
           </div>
           {taskStatus === "failed" && events[events.length - 1]?.error && (
-            <div className="banner err animate-fade-up" style={{ marginTop: 12 }}>
+            <div className="ws-banner danger" style={{ margin: 0 }}>
               {events[events.length - 1].error}
             </div>
           )}
-        </div>
+        </section>
       )}
 
       {!taskId && !busy && (
-        <div className="empty-state animate-fade-up" style={{ marginTop: 16 }}>
-          <div className="icon">
-            <Terminal className="nav-icon" style={{ width: 48, height: 48, color: "var(--text-3)" }} />
+        <div className="ws-empty">
+          <div className="ws-empty-icon">
+            <Terminal size={22} aria-hidden="true" />
           </div>
-          <div className="hint" style={{ maxWidth: 400 }}>
+          <div className="ws-empty-hint">
             Submit a task to see live events here. Events include assistant text, thinking, tool calls, results, and approval requests.
           </div>
         </div>
       )}
-
-      <style>{`
-        @keyframes spin {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
-        }
-      `}</style>
-    </div>
+    </section>
   );
 }
 
 const _EVENT_ICONS: Record<string, React.ReactNode> = {
-  task_started: <Play className="nav-icon" style={{ color: "var(--accent)" }} />,
-  assistant_text: <MessageSquare className="nav-icon" style={{ color: "var(--text-1)" }} />,
-  thinking: <Brain className="nav-icon" style={{ color: "var(--text-3)" }} />,
-  tool_use: <Wrench className="nav-icon" style={{ color: "var(--warn)" }} />,
-  tool_result: <CheckCircle className="nav-icon" style={{ color: "var(--ok)" }} />,
-  approval_request: <AlertCircle className="nav-icon" style={{ color: "var(--bad)" }} />,
-  tool_denied: <XCircle className="nav-icon" style={{ color: "var(--bad)" }} />,
-  task_completed: <CheckCircle className="nav-icon" style={{ color: "var(--ok)" }} />,
-  task_failed: <XCircle className="nav-icon" style={{ color: "var(--bad)" }} />,
-  ping: <Zap className="nav-icon" style={{ color: "var(--text-3)" }} />,
+  task_started: <Play size={14} style={{ color: "var(--accent)" }} aria-hidden="true" />,
+  assistant_text: <MessageSquare size={14} style={{ color: "var(--text-1)" }} aria-hidden="true" />,
+  thinking: <Brain size={14} style={{ color: "var(--text-3)" }} aria-hidden="true" />,
+  tool_use: <Wrench size={14} style={{ color: "var(--warn)" }} aria-hidden="true" />,
+  tool_result: <CheckCircle size={14} style={{ color: "var(--ok)" }} aria-hidden="true" />,
+  approval_request: <AlertCircle size={14} style={{ color: "var(--err)" }} aria-hidden="true" />,
+  tool_denied: <XCircle size={14} style={{ color: "var(--err)" }} aria-hidden="true" />,
+  task_completed: <CheckCircle size={14} style={{ color: "var(--ok)" }} aria-hidden="true" />,
+  task_failed: <XCircle size={14} style={{ color: "var(--err)" }} aria-hidden="true" />,
+  ping: <Zap size={14} style={{ color: "var(--text-3)" }} aria-hidden="true" />,
 };
 
 const _EVENT_COLORS: Record<string, string> = {
@@ -574,10 +556,10 @@ const _EVENT_COLORS: Record<string, string> = {
   thinking: "var(--text-3)",
   tool_use: "var(--warn)",
   tool_result: "var(--ok)",
-  approval_request: "var(--bad)",
-  tool_denied: "var(--bad)",
+  approval_request: "var(--err)",
+  tool_denied: "var(--err)",
   task_completed: "var(--ok)",
-  task_failed: "var(--bad)",
+  task_failed: "var(--err)",
   ping: "var(--text-3)",
 };
 
@@ -592,85 +574,62 @@ function EventRow({
   expanded: boolean;
   onToggle: () => void;
 }) {
-  const icon = _EVENT_ICONS[ev.type] || <Zap className="nav-icon" style={{ color: "var(--text-3)" }} />;
+  const icon = _EVENT_ICONS[ev.type] || <Zap size={14} style={{ color: "var(--text-3)" }} aria-hidden="true" />;
   const color = _EVENT_COLORS[ev.type] || "var(--text-3)";
 
   const isToolEvent = ["tool_use", "tool_result", "approval_request", "tool_denied"].includes(ev.type);
 
   return (
-    <div
-      className="event-row animate-slide-in"
-      style={{
-        borderLeft: `3px solid ${color}`,
-        paddingLeft: 12,
-        marginBottom: 8,
-      }}
-    >
-      <span className="event-icon" style={{ marginTop: 2 }}>{icon}</span>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-          <span className="event-type" style={{ color }}>
-            {ev.type.replace(/_/g, " ")}
-          </span>
-          {ev.turn && <span className="mono" style={{ color: "var(--text-3)" }}>turn {ev.turn}</span>}
-          {isToolEvent && (
-            <button
-              className="btn-ghost btn-sm"
-              style={{ padding: "2px 8px", fontSize: 11, height: 24 }}
-              onClick={onToggle}
-              aria-expanded={expanded}
-              aria-controls={`event-detail-${index}`}
-            >
-              {expanded ? <ChevronUp className="nav-icon" style={{ width: 14, height: 14 }} /> : <ChevronDown className="nav-icon" style={{ width: 14, height: 14 }} />}
-            </button>
-          )}
-        </div>
-        {ev.content && (
-          <div className="event-content" style={{ color: "var(--text-1)", lineHeight: 1.6, whiteSpace: "pre-wrap" }}>
-            {ev.content}
-          </div>
-        )}
+    <div className="ws-event" style={{ borderLeftColor: color }}>
+      <div className="ws-event-head">
+        <span className="ws-event-icon">{icon}</span>
+        <span className="ws-event-type" style={{ color }}>
+          {ev.type.replace(/_/g, " ")}
+        </span>
+        {ev.turn ? <span className="ws-mono">turn {ev.turn}</span> : null}
         {isToolEvent && (
-          <div id={`event-detail-${index}`} style={{ overflow: "hidden" }}>
-            {expanded && (
-              <div style={{ marginTop: 8, padding: 12, background: "var(--bg-1)", border: "1px solid var(--line)", borderRadius: "var(--r-m)" }}>
-                {ev.tool_name && (
-                  <div style={{ marginBottom: 8 }}>
-                    <span className="stat-label">Tool</span>
-                    <div className="mono" style={{ color: "var(--accent)" }}>{ev.tool_name}</div>
-                  </div>
-                )}
-                {ev.command && (
-                  <div style={{ marginBottom: 8 }}>
-                    <span className="stat-label">Input</span>
-                    <pre className="command-block" style={{ marginTop: 4, maxHeight: 300, overflow: "auto" }}>
-                      {ev.command}
-                    </pre>
-                  </div>
-                )}
-                {ev.output && (
-                  <div>
-                    <span className="stat-label">Output</span>
-                    <pre className="command-block" style={{ marginTop: 4, maxHeight: 300, overflow: "auto" }}>
-                      {ev.output}
-                    </pre>
-                  </div>
-                )}
-                {ev.error && (
-                  <div className="banner err" style={{ marginTop: 8 }}>
-                    {ev.error}
-                  </div>
-                )}
-                {ev.description && (
-                  <div style={{ marginTop: 8, color: "var(--text-2)", fontSize: 12.5 }}>
-                    {ev.description}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
+          <button
+            className="ws-btn-ghost small ws-event-expand"
+            onClick={onToggle}
+            aria-label="Toggle details"
+            aria-expanded={expanded}
+            aria-controls={`event-detail-${index}`}
+          >
+            {expanded ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
+          </button>
         )}
       </div>
+      {ev.content && <div className="ws-event-body">{ev.content}</div>}
+      {isToolEvent && (
+        <div id={`event-detail-${index}`}>
+          {expanded && (
+            <div className="ws-event-detail">
+              {ev.tool_name && (
+                <div>
+                  <span className="ws-label">Tool</span>
+                  <div className="ws-mono" style={{ color: "var(--accent)" }}>{ev.tool_name}</div>
+                </div>
+              )}
+              {ev.command && (
+                <div>
+                  <span className="ws-label">Input</span>
+                  <pre className="ws-command-block" style={{ marginTop: 4 }}>{ev.command}</pre>
+                </div>
+              )}
+              {ev.output && (
+                <div>
+                  <span className="ws-label">Output</span>
+                  <pre className="ws-command-block" style={{ marginTop: 4 }}>{ev.output}</pre>
+                </div>
+              )}
+              {ev.error && (
+                <div className="ws-banner danger" style={{ margin: 0 }}>{ev.error}</div>
+              )}
+              {ev.description && <div className="ws-muted">{ev.description}</div>}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

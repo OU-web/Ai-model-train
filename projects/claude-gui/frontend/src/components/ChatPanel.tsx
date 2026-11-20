@@ -187,61 +187,31 @@ export function ChatPanel() {
     }
   }
 
+  const dotTone = modelState === "thinking" ? "warn" : modelState === "streaming" ? "ok" : "info";
+
   return (
-    <div className="chat" style={{ display: "flex", flexDirection: "column", height: "100%", maxWidth: 760, margin: "0 auto" }}>
-      <div className="chat-header" style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", justifyContent: "space-between", paddingBottom: 12, borderBottom: "1px solid var(--line)", marginBottom: 16, flexShrink: 0 }}>
+    <div className="ws-chat">
+      <div className="ws-chat-head">
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <div style={{
-            width: 40,
-            height: 40,
-            borderRadius: "var(--r-m)",
-            background: "var(--accent-soft)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            color: "var(--accent)",
-            position: "relative",
-          }}>
-            <Bot className="nav-icon" style={{ width: 22, height: 22 }} />
-            {/* Ambient ring for model state */}
-            <span
-              className={`status-dot ${modelState === "thinking" ? "warn" : modelState === "streaming" ? "ok" : "info"}`}
-              style={{
-                position: "absolute",
-                bottom: -2,
-                right: -2,
-                width: 12,
-                height: 12,
-                boxShadow: "0 0 8px currentColor",
-              }}
-            />
+          <div className="ws-chat-mark">
+            <Bot size={22} aria-hidden="true" />
+            {/* Ambient dot for model state */}
+            <span className={`ws-dot ${dotTone}`} aria-hidden="true" />
           </div>
-          <div>
-            <h2 style={{ fontSize: 18, fontWeight: 600 }}>Jarvis</h2>
-            <div className="sub" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <div className="ws-chat-title">
+            <h2>Jarvis</h2>
+            <div className="ws-card-sub" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
               <span>Local assistant · {model}</span>
-              <span className="pill info" style={{ background: "var(--accent-soft)", borderColor: "var(--accent)", color: "var(--accent)", fontSize: 10, padding: "2px 8px" }}>
-                <span className="dot" style={{ background: "var(--accent)" }} />
-                Local model — no cloud
-              </span>
+              <span className="ws-pill info">Local model — no cloud</span>
             </div>
           </div>
         </div>
-        <div className="chat-actions" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <div className="ws-chat-actions">
           <select
+            className="ws-select"
+            aria-label="Jarvis model"
             value={model}
             onChange={(e) => setModel(e.target.value)}
-            style={{
-              background: "var(--bg-1)",
-              border: "1px solid var(--line)",
-              borderRadius: "var(--r-m)",
-              padding: "6px 10px",
-              color: "var(--text-1)",
-              fontSize: 12.5,
-              fontFamily: "var(--font-ui)",
-              width: 180,
-              maxWidth: "100%",
-            }}
           >
             {models.map((m) => (
               <option key={m.name} value={m.name}>
@@ -249,49 +219,40 @@ export function ChatPanel() {
               </option>
             ))}
           </select>
-          <button className="btn-ghost btn-sm" onClick={clear}>
-            <X className="nav-icon" style={{ width: 14, height: 14 }} />
+          <button className="ws-btn-ghost small" onClick={clear}>
+            <X size={14} aria-hidden="true" />
             Clear
           </button>
         </div>
       </div>
 
-      <div className="chat-scroll" ref={scrollRef} style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: 16, paddingBottom: 16 }}>
+      <div className="ws-chat-scroll" ref={scrollRef}>
         {messages.length === 0 && (
-          <div className="empty-state" style={{ flex: 1, minHeight: 200 }}>
-            <div className="icon">
-              <Sparkles className="nav-icon" style={{ width: 48, height: 48, color: "var(--text-3)" }} />
+          <div className="ws-empty">
+            <div className="ws-empty-icon">
+              <Sparkles size={22} aria-hidden="true" />
             </div>
-            <div className="hint" style={{ maxWidth: 320 }}>Ask Jarvis anything. Runs locally on your machine.</div>
-            <div className="hint" style={{ maxWidth: 320, fontSize: 11 }}>No cloud, no fallback.</div>
+            <div className="ws-empty-hint">Ask Jarvis anything. Runs locally on your machine.</div>
+            <div className="ws-empty-hint">No cloud, no fallback.</div>
           </div>
         )}
         {messages.map((m, i) => (
-          <div key={i} className={`msg ${m.role}`} style={{ display: "flex", flexDirection: "column", gap: 4, maxWidth: "100%", animation: "fadeUp 180ms var(--ease) both" }}>
-            <div className="msg-role" style={{ fontSize: 11, color: "var(--text-3)", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.08em" }}>
+          <div key={i} className={`ws-msg${m.role === "user" ? " user" : ""}`}>
+            <div className="ws-msg-role">
               {m.role === "user" ? "You" : "Jarvis"}
             </div>
-            <div className="msg-body" style={{
-              background: m.role === "user" ? "var(--bg-3)" : "var(--bg-2)",
-              border: "1px solid var(--line)",
-              borderRadius: "var(--r-l)",
-              padding: "12px 16px",
-              fontSize: 13.5,
-              lineHeight: 1.6,
-              whiteSpace: "pre-wrap",
-              wordBreak: "break-word",
-              maxWidth: m.role === "user" ? "85%" : "100%",
-              alignSelf: m.role === "user" ? "flex-end" : "flex-start",
-              borderColor: m.role === "user" ? "var(--accent)" : "var(--line)",
-            }}>
+            <div className="ws-msg-body">
               {m.content}
               {i === messages.length - 1 && streaming && (
-                <span className="streaming" style={{ color: "var(--accent)" }}>{streaming}<span style={{ animation: "blink 1s step-end infinite" }}>▋</span></span>
+                <span style={{ color: "var(--accent)" }}>
+                  {streaming}
+                  <span className="ws-cursor" aria-hidden="true">▋</span>
+                </span>
               )}
             </div>
             {(m.thinking || (i === messages.length - 1 && thinking)) && (
               <details
-                className="thinking"
+                className="ws-thinking"
                 open={showThinking.has(i)}
                 onToggle={() => setShowThinking((prev) => {
                   const next = new Set(prev);
@@ -299,25 +260,12 @@ export function ChatPanel() {
                   else next.add(i);
                   return next;
                 })}
-                style={{ marginTop: 4, width: "100%" }}
               >
-                <summary style={{ fontSize: 11, color: "var(--text-3)", cursor: "pointer", userSelect: "none", padding: "4px 0", display: "flex", alignItems: "center", gap: 6 }}>
-                  <ChevronDown className="nav-icon" style={{ width: 14, height: 14, transition: "transform 150ms var(--ease)", transform: showThinking.has(i) ? "rotate(180deg)" : "rotate(0deg)" }} />
+                <summary>
+                  <ChevronDown size={14} aria-hidden="true" style={{ transition: "transform 150ms var(--ease)", transform: showThinking.has(i) ? "rotate(180deg)" : "rotate(0deg)" }} />
                   Reasoning
                 </summary>
-                <pre style={{
-                  background: "var(--bg-1)",
-                  border: "1px solid var(--line)",
-                  borderRadius: "var(--r-m)",
-                  padding: "10px 12px",
-                  fontSize: 11,
-                  fontFamily: "var(--font-mono)",
-                  color: "var(--text-2)",
-                  whiteSpace: "pre-wrap",
-                  marginTop: 8,
-                  maxHeight: 200,
-                  overflow: "auto",
-                }}>
+                <pre className="ws-command-block">
                   {m.thinking || thinking}
                 </pre>
               </details>
@@ -325,51 +273,37 @@ export function ChatPanel() {
           </div>
         ))}
         {thinking && messages.length > 0 && !messages[messages.length - 1]?.thinking && (
-          <details className="thinking open" style={{ width: "100%" }}>
-            <summary style={{ fontSize: 11, color: "var(--text-3)", cursor: "pointer", userSelect: "none", padding: "4px 0", display: "flex", alignItems: "center", gap: 6 }}>
-              <ChevronDown className="nav-icon" style={{ width: 14, height: 14, transform: "rotate(180deg)" }} />
+          <details className="ws-thinking" open>
+            <summary>
+              <ChevronDown size={14} aria-hidden="true" style={{ transform: "rotate(180deg)" }} />
               Reasoning
             </summary>
-            <pre style={{
-              background: "var(--bg-1)",
-              border: "1px solid var(--line)",
-              borderRadius: "var(--r-m)",
-              padding: "10px 12px",
-              fontSize: 11,
-              fontFamily: "var(--font-mono)",
-              color: "var(--text-2)",
-              whiteSpace: "pre-wrap",
-              marginTop: 8,
-              maxHeight: 200,
-              overflow: "auto",
-            }}>
+            <pre className="ws-command-block">
               {thinking}
             </pre>
           </details>
         )}
       </div>
 
-      {error && <div className="banner err animate-fade-up" style={{ marginBottom: 12 }}>{error}</div>}
+      {error && <div className="ws-banner danger" role="alert">{error}</div>}
 
       {/* Attachments preview */}
       {attachments.length > 0 && (
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, paddingBottom: 8 }}>
+        <div className="ws-chips">
           {attachments.map((a) => (
-            <div key={a.file_id} style={{ display: "flex", alignItems: "center", gap: 8, background: "var(--bg-1)", border: "1px solid var(--line)", borderRadius: "var(--r-m)", padding: "6px 10px" }}>
-              <span style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 24, height: 24, background: "var(--accent-soft)", borderRadius: "var(--r-s)", color: "var(--accent)" }}>
-                {a.content_type.startsWith("image/") ? <Image className="nav-icon" style={{ width: 14, height: 14 }} /> : a.content_type.includes("pdf") ? <FileText className="nav-icon" style={{ width: 14, height: 14 }} /> : <FileText className="nav-icon" style={{ width: 14, height: 14 }} />}
-              </span>
-              <span style={{ fontSize: 12, maxWidth: 200, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{a.filename}</span>
-              <span style={{ fontSize: 11, color: "var(--text-3)" }}>{(a.size / 1024).toFixed(1)} KB</span>
-              <button onClick={() => removeAttachment(a.file_id)} style={{ background: "none", border: "none", color: "var(--text-3)", cursor: "pointer", padding: 2 }} title="Remove">
-                <X className="nav-icon" style={{ width: 14, height: 14 }} />
+            <div key={a.file_id} className="ws-chip">
+              {a.content_type.startsWith("image/") ? <Image size={14} aria-hidden="true" /> : <FileText size={14} aria-hidden="true" />}
+              <span title={a.filename}>{a.filename}</span>
+              <span className="ws-mono">{(a.size / 1024).toFixed(1)} KB</span>
+              <button onClick={() => removeAttachment(a.file_id)} aria-label={`Remove ${a.filename}`} title="Remove">
+                <X size={14} aria-hidden="true" />
               </button>
             </div>
           ))}
         </div>
       )}
 
-      <div className="chat-input" style={{ display: "flex", gap: 8, paddingTop: 12, borderTop: "1px solid var(--line)", flexShrink: 0 }}>
+      <div className="ws-chat-input">
         <input
           type="file"
           ref={fileInputRef}
@@ -379,68 +313,47 @@ export function ChatPanel() {
           accept="image/*,application/pdf,text/*,application/*,.*"
         />
         <textarea
+          className="ws-textarea"
+          aria-label="Message Jarvis"
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={onKey}
           placeholder="Message Jarvis…"
           rows={2}
           disabled={busy}
-          style={{
-            flex: 1,
-            minWidth: 0,
-            resize: "none",
-            background: "var(--bg-1)",
-            border: "1px solid var(--line)",
-            borderRadius: "var(--r-m)",
-            padding: "10px 14px",
-            color: "var(--text-1)",
-            fontFamily: "var(--font-ui)",
-            fontSize: 13.5,
-            lineHeight: 1.5,
-            minHeight: 44,
-            maxHeight: 140,
-          }}
         />
-        <div className="chat-input-actions" style={{ display: "flex", alignItems: "flex-end", gap: 6 }}>
+        <div className="ws-chat-input-actions">
           <button
-            className="btn-ghost"
+            className="ws-btn-ghost"
             title="Attach file"
+            aria-label="Attach files"
             onClick={() => fileInputRef.current?.click()}
-            style={{ padding: 10, borderRadius: "var(--r-m)", display: "flex", alignItems: "center", justifyContent: "center" }}
             disabled={busy}
           >
-            <Paperclip className="nav-icon" style={{ width: 20, height: 20, color: "var(--text-3)" }} />
+            <Paperclip size={20} aria-hidden="true" />
           </button>
           <button
-            className="btn-ghost"
+            className="ws-btn-ghost"
             title="Voice input (placeholder)"
-            style={{ padding: 10, borderRadius: "var(--r-m)", display: "flex", alignItems: "center", justifyContent: "center" }}
+            aria-label="Voice input"
             disabled={busy}
           >
-            <Mic className="nav-icon" style={{ width: 20, height: 20, color: "var(--text-3)" }} />
+            <Mic size={20} aria-hidden="true" />
           </button>
-          <button className="btn" onClick={send} aria-label={busy ? "Sending" : "Send message"} disabled={busy || (!input.trim() && attachments.length === 0)} style={{ height: 44, padding: "0 20px" }}>
+          <button
+            className="ws-btn primary"
+            onClick={send}
+            aria-label={busy ? "Sending" : "Send message"}
+            disabled={busy || (!input.trim() && attachments.length === 0)}
+          >
             {busy ? (
-              <Loader2 className="nav-icon" style={{ width: 20, height: 20, animation: "spin 1s linear infinite" }} />
+              <Loader2 size={20} className="ws-spin" aria-hidden="true" />
             ) : (
-              <Send className="nav-icon" style={{ width: 20, height: 20 }} />
+              <Send size={20} aria-hidden="true" />
             )}
           </button>
         </div>
       </div>
-
-      <style>{`
-        @keyframes spin {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
-        }
-        @keyframes blink {
-          50% { opacity: 0; }
-        }
-        @media (prefers-reduced-motion: reduce) {
-          .streaming span { animation: none; content: "|"; }
-        }
-      `}</style>
     </div>
   );
 }

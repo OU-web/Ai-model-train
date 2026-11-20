@@ -38,7 +38,7 @@ for (const s of sizes) {
       await page.locator("select").first().selectOption("demo");
       await page.locator("textarea").first().fill("Add a helper module");
       await page.getByRole("button", { name: "Run task" }).click();
-      await expect(page.locator(".event-stream")).toContainText("Done.");
+      await expect(page.locator(".ws-events")).toContainText("Done.");
       await expect(page.getByRole("button", { name: `Undo: task ${TASK_ID}` })).toBeVisible();
       await shot(page, `agent-${s.name}.png`);
     });

@@ -10,7 +10,7 @@ async function runMockedTask(page: Page) {
   await project.selectOption(PROJECT);
   await page.locator("textarea").first().fill("Add a helper module");
   await page.getByRole("button", { name: "Run task" }).click();
-  await expect(page.locator(".event-stream")).toContainText("Done.");
+  await expect(page.locator(".ws-events")).toContainText("Done.");
 }
 
 function findCall(calls: Call[], method: string, path: string): Call | undefined {
@@ -190,8 +190,8 @@ test.describe("Run console and approval", () => {
   test("a mocked run fills the event stream and the status pill", async ({ page }) => {
     await mockApi(page);
     await runMockedTask(page);
-    await expect(page.locator(".event-stream")).toContainText("Done.");
-    const pill = page.locator("span.pill").first();
+    await expect(page.locator(".ws-events")).toContainText("Done.");
+    const pill = page.locator(".ws-run-card .ws-pill").first();
     await expect(pill).toBeVisible();
     await expect(pill).toContainText(/complete/i);
   });
@@ -215,8 +215,7 @@ test.describe("Run console and approval", () => {
     });
 
     await runMockedTask_noWait(page);
-    // ApprovalModal is a plain .modal-overlay > .modal (no role="dialog").
-    const modal = page.locator(".modal");
+    const modal = page.getByRole("dialog", { name: /Approval required/ });
     await expect(modal).toContainText("Approval required: Bash");
     await expect(modal).toContainText("npm test");
     await modal.getByRole("button", { name: "Allow" }).click();

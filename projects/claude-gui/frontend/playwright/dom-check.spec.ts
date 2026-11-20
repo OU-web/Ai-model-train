@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { mockApi, PROJECT, TASK_ID } from "./mock-api";
 
 test.describe("DOM checks — DESIGN.md Part 1", () => {
   test.beforeEach(async ({ page }) => {
@@ -60,7 +61,7 @@ test.describe("DOM checks — DESIGN.md Part 1", () => {
       const el = document.querySelector(".ws-shell");
       return el ? window.getComputedStyle(el).gridTemplateColumns : "";
     });
-    // The CSS variable resolves to 248px in computed style
+    // The sidebar column resolves to 264px in computed style
     expect(gridCols).toContain("264px");
   });
 
@@ -87,15 +88,11 @@ test.describe("DOM checks — DESIGN.md Part 1", () => {
     }
   });
 
-  test("project select has at least one option or empty state", async ({ page }) => {
-    // Nav is a plain <nav class="nav"> without role="navigation"
-    // Click the Coding Agent nav button by its title
+  test("project select or V2 empty state renders on Coding Agent", async ({ page }) => {
     await page.locator(".ws-nav a[href='#/agent']").click();
-    await page.waitForTimeout(1000);
-    // Check that Coding Agent view rendered (has a select or empty state)
-    const hasSelect = await page.locator("select").count() > 0;
-    const hasEmptyState = await page.locator(".empty-state").count() > 0;
-    expect(hasSelect || hasEmptyState).toBe(true);
+    const project = page.locator("#ca-project");
+    const empty = page.locator(".ws-empty");
+    await expect(project.or(empty).first()).toBeVisible();
   });
 
   test("sidebar footer fully inside viewport", async ({ page }) => {
@@ -125,22 +122,41 @@ test.describe("DOM checks — DESIGN.md Part 1", () => {
     expect(scrollWidth).toBeLessThanOrEqual(clientWidth + 2);
   });
 
-  test("all buttons have focus-visible style", async ({ page }) => {
-    const buttons = await page.$$eval("button", (btns) => {
-      return btns.map(b => {
-        const rect = b.getBoundingClientRect();
-        return { width: rect.width, height: rect.height };
+  // Every visible, enabled button must show a focus indicator: the computed
+  // outline or box-shadow has to change when it receives focus.
+  for (const route of ["agent", "jarvis", "dashboard", "settings"]) {
+    test(`every enabled button shows a focus style on #/${route}`, async ({ page }) => {
+      await page.goto(`http://localhost:5173/#/${route}`);
+      await page.waitForLoadState("networkidle");
+      const count = await page.evaluate(() => {
+        const btns = Array.from(document.querySelectorAll<HTMLButtonElement>(".ws-shell button"))
+          .filter((b) => b.offsetParent !== null && !b.disabled);
+        return btns.length;
       });
+      expect(count).toBeGreaterThan(0);
+      const failures: string[] = [];
+      for (let i = 0; i < count; i++) {
+        const result = await page.evaluate((idx) => {
+          const btns = Array.from(document.querySelectorAll<HTMLButtonElement>(".ws-shell button"))
+            .filter((b) => b.offsetParent !== null && !b.disabled);
+          const b = btns[idx];
+          const style = () => {
+            const cs = getComputedStyle(b);
+            return `${cs.outlineStyle}|${cs.outlineWidth}|${cs.outlineColor}|${cs.boxShadow}`;
+          };
+          const before = style();
+          b.scrollIntoView({ block: "center" });
+          b.focus();
+          const after = style();
+          const label = b.getAttribute("aria-label") || b.textContent?.trim() || b.className;
+          return { label, same: before === after, focusVisible: b.matches(":focus-visible") };
+        }, i);
+        await page.waitForTimeout(320); // --duration-ui is 300ms
+        if (result.same) failures.push(result.label);
+      }
+      expect(failures, "buttons with no focus style change").toEqual([]);
     });
-    // Verify buttons exist and are interactive
-    const focusable = await page.$$eval("button:focus-visible", (focused) => focused.length);
-    // Just confirm buttons render with proper styles
-    const allBtns = await page.$$("button");
-    for (const btn of allBtns.slice(0, 5)) {
-      const disabled = await btn.isEnabled();
-      expect(disabled !== null).toBe(true); // elements exist
-    }
-  });
+  }
 
   // Step 4: Grid — 20px gap between every row and column of cards
   test("grid gap is at least 20px between cards", async ({ page }) => {
@@ -202,6 +218,57 @@ test.describe("DOM checks — DESIGN.md Part 1", () => {
     }
   });
 
-  // The approval modal and the run console (.event-stream, run .pill) need a
+  // The approval modal and the run console (.ws-events, .ws-pill) need a
   // task run. They are covered in mocked.spec.ts, where the SSE stream is fixed.
+
+  // Icon-only buttons (no visible text, only an svg) must carry an aria-label.
+  for (const route of ["agent", "jarvis", "dashboard", "settings"]) {
+    test(`icon-only buttons have aria-label on #/${route}`, async ({ page }) => {
+      await page.goto(`http://localhost:5173/#/${route}`);
+      await page.waitForLoadState("networkidle");
+      const report = await page.evaluate(() => {
+        const btns = Array.from(document.querySelectorAll<HTMLButtonElement>(".ws-shell button"))
+          .filter((b) => b.offsetParent !== null);
+        const iconOnly = btns.filter((b) => b.textContent?.trim() === "" && b.querySelector("svg"));
+        const missing = iconOnly
+          .filter((b) => !(b.getAttribute("aria-label") || "").trim())
+          .map((b) => b.outerHTML.slice(0, 120));
+        return { iconOnly: iconOnly.length, missing };
+      });
+      expect(report.missing, `of ${report.iconOnly} icon-only buttons`).toEqual([]);
+    });
+  }
+
+  test("icon-only buttons exist on #/agent after a run (aria-label coverage is not vacuous)", async ({ page }) => {
+    // The "Toggle details" button renders only on tool events (tool_use, tool_result, ...),
+    // so the mocked stream must include one. The default stream has none.
+    await mockApi(page);
+    await page.route("**/api/v1/coding-agent/stream/**", (r) => {
+      const body = [
+        { type: "task_started", task_id: TASK_ID, turn: 0 },
+        { type: "tool_use", task_id: TASK_ID, tool_name: "Write", command: "helper.py", turn: 1 },
+        { type: "assistant_text", content: "Done.", turn: 1 },
+        { type: "task_completed", task_id: TASK_ID, turn: 1 },
+      ].map((e) => `data: ${JSON.stringify(e)}\n\n`).join("");
+      r.fulfill({ status: 200, contentType: "text/event-stream", body });
+    });
+    await page.goto("http://localhost:5173/#/agent");
+    await page.locator("select").first().selectOption(PROJECT);
+    await page.locator("textarea").first().fill("Add a helper module");
+    await page.getByRole("button", { name: "Run task" }).click();
+    await expect(page.locator(".ws-events")).toContainText("Done.");
+    await expect(page.locator(".ws-event-expand").first()).toBeVisible();
+    const report = await page.evaluate(() => {
+      const iconOnly = Array.from(document.querySelectorAll<HTMLButtonElement>(".ws-shell button"))
+        .filter((b) => b.offsetParent !== null && b.textContent?.trim() === "" && b.querySelector("svg"));
+      return {
+        n: iconOnly.length,
+        missing: iconOnly
+          .filter((b) => !(b.getAttribute("aria-label") || "").trim())
+          .map((b) => b.outerHTML.slice(0, 120)),
+      };
+    });
+    expect(report.n, "icon-only buttons after a run").toBeGreaterThan(0);
+    expect(report.missing, `of ${report.n} icon-only buttons`).toEqual([]);
+  });
 });
