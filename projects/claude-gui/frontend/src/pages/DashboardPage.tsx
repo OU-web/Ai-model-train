@@ -70,7 +70,7 @@ export function DashboardPage() {
       <header className="ws-page-head">
         <div>
           <h1>Dashboard</h1>
-          <p>Usage and system status for this workspace.</p>
+          <p>Claude Pro, FreeLLMAPI, local models and this PC.</p>
         </div>
         <div className="ws-head-actions">
           <div className="ws-seg" role="group" aria-label="Time range">
@@ -129,7 +129,7 @@ export function DashboardPage() {
       )}
 
       <p className="ws-footnote">
-        Refreshes every 30 seconds while this page is open. Nothing here is sent anywhere.
+        Refreshes every 30 seconds while this page is open. "≈" values are estimates at API prices; you pay the flat Claude Pro price.
       </p>
     </div>
   );

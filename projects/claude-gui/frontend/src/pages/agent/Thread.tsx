@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { StepsCard } from "./StepsCard";
 import type { AgentEvent, Approval } from "./types";
 
@@ -7,6 +7,9 @@ export interface Sent { text: string; files: string[] }
 interface Props {
   sent: Sent | null;
   events: AgentEvent[];
+  /** Text and thinking still streaming for the current turn; replaced by the final blocks. */
+  liveText: string;
+  liveThinking: string;
   running: boolean;
   elapsedSec: number | null;
   approval: Approval | null;
@@ -27,11 +30,14 @@ export function Thread(p: Props) {
       </div>
     );
   }
-  const lastText = p.events.map((e) => e.type).lastIndexOf("assistant_text");
+  const toolUses = new Map<string, AgentEvent>();
+  for (const ev of p.events) {
+    if (ev.type === "tool_use" && ev.tool_use_id) toolUses.set(ev.tool_use_id, ev);
+  }
   return (
     <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "24px 20px" }}>
       <div style={{ maxWidth: 800, margin: "0 auto", display: "flex", flexDirection: "column", gap: 16 }}>
-        <div style={{ ...card, alignSelf: "flex-end", maxWidth: "80%", padding: "10px 14px", whiteSpace: "pre-wrap" }}>
+        <div className="ws-msg" style={{ ...card, alignSelf: "flex-end", maxWidth: "80%", padding: "10px 14px", whiteSpace: "pre-wrap" }}>
           {p.sent.text}
           {p.sent.files.length > 0 && (
             <div className="ws-muted" style={{ marginTop: 6, fontSize: 12 }}>{p.sent.files.join(", ")}</div>
@@ -40,16 +46,26 @@ export function Thread(p: Props) {
         {p.elapsedSec != null && <div className="ws-muted" style={{ fontSize: 12 }}>Thought for {p.elapsedSec}s</div>}
         <StepsCard events={p.events} running={p.running} maxTurns={p.maxTurns} turn={p.turn} />
         {p.events.map((ev, i) => {
+          if (ev.type === "thinking") {
+            return <Collapsible key={i} title="Thinking" meta="" body={ev.content ?? ""} />;
+          }
           if (ev.type === "assistant_text") {
             return (
-              <p key={i} style={{ lineHeight: 1.6, whiteSpace: "pre-wrap", margin: 0 }}>
+              <p key={i} className="ws-msg" style={{ lineHeight: 1.6, whiteSpace: "pre-wrap", margin: 0 }}>
                 {ev.content}
-                {p.running && i === lastText && <span aria-hidden="true">▍</span>}
               </p>
             );
           }
           if (ev.type === "tool_result" && ev.output) {
-            return <pre key={i} className="ws-command-block">{ev.output}</pre>;
+            const use = ev.tool_use_id ? toolUses.get(ev.tool_use_id) : undefined;
+            return (
+              <Collapsible
+                key={i}
+                title={use?.tool_name || "Output"}
+                meta={use?.command || use?.description || ""}
+                body={ev.output}
+              />
+            );
           }
           if (ev.type === "tool_denied") {
             return <div key={i} className="ws-muted" style={{ fontSize: 12 }}>Denied: {ev.tool_name || "tool"}</div>;
@@ -59,7 +75,61 @@ export function Thread(p: Props) {
           }
           return null;
         })}
+        {p.liveThinking && <Collapsible title="Thinking" meta="streaming…" body={p.liveThinking} defaultOpen />}
+        {p.liveText && (
+          <p className="ws-msg" style={{ lineHeight: 1.6, whiteSpace: "pre-wrap", margin: 0 }}>
+            {p.liveText}
+            {p.running && <span className="ws-cursor" aria-hidden="true">▍</span>}
+          </p>
+        )}
         {p.approval && <ApprovalCard a={p.approval} onDecide={p.onDecide} />}
+      </div>
+    </div>
+  );
+}
+
+/** Claude Code style block: a header row that toggles a body. The body animates open and scrolls inside itself. */
+function Collapsible({ title, meta, body, defaultOpen = false }: {
+  title: string;
+  meta: string;
+  body: string;
+  defaultOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  const lines = body ? body.split("\n").length : 0;
+  const summary = meta || `${lines} line${lines === 1 ? "" : "s"}`;
+  return (
+    <div className="ws-msg" style={{ ...card, overflow: "hidden", minWidth: 0 }}>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        style={{
+          width: "100%", display: "flex", alignItems: "center", gap: 10, padding: "9px 12px",
+          background: "none", border: 0, color: "inherit", font: "inherit", textAlign: "left", cursor: "pointer",
+        }}
+      >
+        <span className={`ws-chev${open ? " open" : ""}`} aria-hidden="true">▸</span>
+        <span style={{ fontWeight: 600, fontSize: 13, whiteSpace: "nowrap" }}>{title}</span>
+        <span
+          className="ws-muted"
+          style={{
+            flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+            fontFamily: "ui-monospace, monospace", fontSize: 12,
+          }}
+        >
+          {summary}
+        </span>
+      </button>
+      <div className="ws-collapse" data-open={open ? "true" : "false"}>
+        <div>
+          <pre
+            className="ws-command-block"
+            style={{ margin: 0, borderRadius: 0, border: 0, borderTop: "1px solid rgba(255,255,255,.07)" }}
+          >
+            {body}
+          </pre>
+        </div>
       </div>
     </div>
   );

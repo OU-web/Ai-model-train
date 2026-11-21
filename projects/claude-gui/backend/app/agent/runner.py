@@ -4,8 +4,10 @@ Every event is a JSON object with a ``type``:
   task_started      task_id, project
   checkpoint        commit, branch          (git checkpoint saved before the run)
   checkpoint_failed reason                  (run continues without a checkpoint)
-  assistant_text    turn, text
-  thinking          turn, text
+  assistant_delta   turn, text              (partial text token chunk, live only)
+  thinking_delta    turn, text              (partial thinking chunk, live only)
+  assistant_text    turn, text              (full text block; replaces the deltas)
+  thinking          turn, text              (full thinking block; replaces the deltas)
   tool_use          turn, tool_use_id, tool_name, tool_input
   tool_result       tool_use_id, output, is_error
   approval_request  tool_use_id, tool_name, command, description
@@ -65,6 +67,26 @@ def _within(parent: Path, child: Path) -> bool:
 
 def redact(text: str) -> str:
     return _SECRET_RE.sub("[REDACTED]", text)
+
+
+def _stream_delta(event: Any) -> tuple[str, str] | None:
+    """Map a raw Anthropic stream event to ("assistant_delta" | "thinking_delta", text).
+
+    Returns None for every other event (message_start, block starts and stops, tool
+    input json deltas, and so on). Each chunk is redacted on its own; a secret split
+    across two chunks can slip past, so the final, fully redacted block event is the
+    authoritative text and replaces the deltas on the client.
+    """
+    if not isinstance(event, dict) or event.get("type") != "content_block_delta":
+        return None
+    delta = event.get("delta") or {}
+    if not isinstance(delta, dict):
+        return None
+    if delta.get("type") == "text_delta" and delta.get("text"):
+        return "assistant_delta", redact(str(delta["text"]))
+    if delta.get("type") == "thinking_delta" and delta.get("thinking"):
+        return "thinking_delta", redact(str(delta["thinking"]))
+    return None
 
 
 def _clip(value: Any, limit: int = 4000) -> str:
@@ -289,6 +311,7 @@ class AgentRunner:
                     project_dir, cwd, self.broker, state.emit, state.task_id, autonomy
                 ),
                 env=gateway_env(),
+                include_partial_messages=True,  # stream text/thinking deltas as they arrive
                 **extra,
             )
             full_prompt = (
@@ -303,7 +326,13 @@ class AgentRunner:
                 await client.query(full_prompt)
                 async for message in client.receive_response():
                     kind = type(message).__name__
-                    if kind == "AssistantMessage":
+                    if kind == "StreamEvent":
+                        # Partial deltas for the assistant message that is still being produced.
+                        delta = _stream_delta(getattr(message, "event", None))
+                        if delta is not None:
+                            dtype, text = delta
+                            await state.emit(dtype, turn=turn + 1, text=text)
+                    elif kind == "AssistantMessage":
                         turn += 1
                         for block in getattr(message, "content", None) or []:
                             bname = type(block).__name__

@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { RotateCcw } from "lucide-react";
 import type { AgentRunRow, DashboardResponse } from "../../lib/api";
 import { fmtDateTime, fmtInt, partError } from "../../lib/format";
-import { UndoDialog } from "../../components/AgentPanel";
+import { UndoDialog } from "../../components/UndoDialog";
 import { Card, Note, okPart } from "./shared";
 
 export function RunsCard({ part, onChanged }: { part: DashboardResponse["recent_runs"] | undefined; onChanged: () => void }) {

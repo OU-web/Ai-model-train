@@ -127,8 +127,8 @@ export function JarvisPage() {
   });
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) 340px", height: "100%", minHeight: 0, background: "#06080b" }}>
-      <section style={{ display: "flex", flexDirection: "column", minHeight: 0, minWidth: 0 }}>
+    <div className="ws-jarvis">
+      <section style={{ display: "flex", flexDirection: "column", minHeight: 0, minWidth: 0, overflow: "hidden" }}>
         <div style={{ display: "flex", gap: 8, alignItems: "center", padding: "12px 20px", flexWrap: "wrap" }}>
           <span className="ws-chip">Local only · {model}</span>
           <span className="ws-chip">Wake word: “Hey Jarvis” · coming in M11</span>
@@ -147,28 +147,33 @@ export function JarvisPage() {
           )}
         </div>
 
-        <Orb state={orbState} compact={messages.length > 0} />
-
-        <Conversation
-          messages={messages}
-          busy={busy}
-          showThinking={showThinking}
-          onToggleThinking={toggleThinking}
-        />
+        {messages.length === 0 ? (
+          // Empty chat: the orb and chips share the free height, centred, so no dead band sits above the composer.
+          <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 18, padding: "8px 0" }}>
+            <Orb state={orbState} compact={false} />
+            <Chips
+              disabled={busy}
+              onPick={(p) => send(p)}
+              onAskClaude={() => setNotice("Ask Claude runs in the coding agent and uses tokens. Open the Agent page to continue there.")}
+            />
+          </div>
+        ) : (
+          <>
+            <Orb state={orbState} compact />
+            <Conversation
+              messages={messages}
+              busy={busy}
+              showThinking={showThinking}
+              onToggleThinking={toggleThinking}
+            />
+          </>
+        )}
 
         {error && (
           <div className="ws-banner danger" role="alert" style={{ margin: "0 20px 8px", maxWidth: 680, alignSelf: "center", width: "calc(100% - 40px)" }}>{error}</div>
         )}
         {notice && !error && (
           <div className="ws-banner info" role="status" style={{ margin: "0 20px 8px", maxWidth: 680, alignSelf: "center", width: "calc(100% - 40px)" }}>{notice}</div>
-        )}
-
-        {messages.length === 0 && (
-          <Chips
-            disabled={busy}
-            onPick={(p) => send(p)}
-            onAskClaude={() => setNotice("Ask Claude runs in the coding agent and uses tokens. Open the Agent page to continue there.")}
-          />
         )}
 
         <JarvisComposer

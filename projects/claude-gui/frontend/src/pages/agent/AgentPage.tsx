@@ -33,6 +33,8 @@ export function AgentPage({ project, command, autonomy, confirmUnrestricted }: P
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<Sent | null>(null);
   const [events, setEvents] = useState<AgentEvent[]>([]);
+  const [liveText, setLiveText] = useState("");
+  const [liveThinking, setLiveThinking] = useState("");
   const [taskId, setTaskId] = useState<string | null>(null);
   const [title, setTitle] = useState<string | null>(null);
   const [status, setStatus] = useState<RunStatus>("idle");
@@ -46,7 +48,7 @@ export function AgentPage({ project, command, autonomy, confirmUnrestricted }: P
   const [refreshKey, setRefreshKey] = useState(0);
 
   function resetSession() {
-    setSent(null); setEvents([]); setTaskId(null); setTitle(null); setStatus("idle");
+    setSent(null); setEvents([]); setLiveText(""); setLiveThinking(""); setTaskId(null); setTitle(null); setStatus("idle");
     setApproval(null); setStartedAt(null); setEndedAt(null); setTurn(0); setError(null);
     setPrompt(""); setAttachments([]);
   }
@@ -73,9 +75,15 @@ export function AgentPage({ project, command, autonomy, confirmUnrestricted }: P
 
   function handleEvent(id: string, ev: AgentEvent) {
     if (ev.type === "ping") return;
+    // Live chunks go to a buffer, not the event list. The final block replaces the buffer, so nothing is shown twice.
+    if (ev.type === "assistant_delta") { setLiveText((t) => t + (ev.text ?? "")); return; }
+    if (ev.type === "thinking_delta") { setLiveThinking((t) => t + (ev.text ?? "")); return; }
+    if (ev.type === "assistant_text") setLiveText("");
+    if (ev.type === "thinking") setLiveThinking("");
     setEvents((prev) => [...prev, ev]);
     if (ev.turn) setTurn(ev.turn);
     if (ev.type === "task_completed" || ev.type === "task_failed") {
+      setLiveText(""); setLiveThinking("");
       setStatus(ev.type === "task_completed" ? "completed" : "failed");
       setEndedAt(Date.now());
       setApproval(null);
@@ -105,6 +113,7 @@ export function AgentPage({ project, command, autonomy, confirmUnrestricted }: P
     setPrompt("");
     setAttachments([]);
     setEvents([]);
+    setLiveText(""); setLiveThinking("");
     setTurn(0);
     setStatus("running");
     setStartedAt(Date.now());
@@ -183,6 +192,8 @@ export function AgentPage({ project, command, autonomy, confirmUnrestricted }: P
         <Thread
           sent={sent}
           events={events}
+          liveText={liveText}
+          liveThinking={liveThinking}
           running={status === "running"}
           elapsedSec={elapsedSec}
           approval={approval}

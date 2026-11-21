@@ -120,6 +120,19 @@ export function AppSidebar({ route, agent }: { route: Route; agent: AgentSidebar
           <div className="ws-brand-sub">local AI workspace</div>
         </div>
       </div>
+      {/* Phone only (CSS hides it on desktop): the project list is hidden on phones, so this is the picker. */}
+      <select
+        className="ws-select ws-phone-project"
+        aria-label="Project"
+        value={project ?? ""}
+        onChange={(e) => onSelectProject(e.target.value)}
+        disabled={projects.length === 0}
+      >
+        {projects.length === 0 && <option value="">No projects</option>}
+        {projects.map((p) => (
+          <option key={p.name} value={p.name}>{p.name}</option>
+        ))}
+      </select>
       <button className="ws-btn" onClick={agent.onNewSession} style={{ margin: "0 12px 8px" }}>
         <Plus size={14} aria-hidden="true" /> New session
       </button>
@@ -132,7 +145,7 @@ export function AppSidebar({ route, agent }: { route: Route; agent: AgentSidebar
         ))}
       </nav>
 
-      <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "0 4px" }}>
+      <div className="ws-side-list" style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "0 4px" }}>
         <div style={sectionLabel}>TODAY</div>
         {runs.length === 0 && <div className="ws-muted" style={{ padding: "0 8px", fontSize: 12 }}>No runs today.</div>}
         {runs.map((r) => (

@@ -37,10 +37,15 @@ export function SessionsCard({ part }: { part: DashboardResponse["pro_sessions"]
               {s.recent.slice(0, 5).map((row) => (
                 <li key={row.session_id}>
                   {row.name || row.session_id} · {row.project} · {fmtDateTime(row.last_seen)}
+                  {" · "}+{fmtInt(row.lines_added)} −{fmtInt(row.lines_removed)}
+                  {" · "}{row.est_cost_usd != null ? `≈ ${fmtUsd(row.est_cost_usd)}` : "—"}
                 </li>
               ))}
             </ul>
           )}
+          <p className="ws-footnote">
+            "≈" is Claude Code's estimate at API prices. You pay the flat Pro price.
+          </p>
         </>
       )}
     </Card>

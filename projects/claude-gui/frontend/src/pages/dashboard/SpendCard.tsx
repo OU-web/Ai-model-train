@@ -14,6 +14,14 @@ export function SpendCard({ part }: { part: DashboardResponse["spend"] | undefin
         <>
           <div className="ws-stats">
             <div className="ws-stat">
+              <span>Claude Pro plan</span>
+              <strong>{s.pro_price_inr != null ? `₹${fmtInt(s.pro_price_inr)}` : "—"}</strong>
+            </div>
+            <div className="ws-stat">
+              <span>Calling budget cap</span>
+              <strong>{s.calling_budget_inr != null ? `₹${fmtInt(s.calling_budget_inr)}` : "—"}</strong>
+            </div>
+            <div className="ws-stat">
               <span>Agent output tokens</span>
               <strong>{fmtInt(sumDays(s.agent_output_tokens_per_day))}</strong>
             </div>

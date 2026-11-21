@@ -1,8 +1,8 @@
-import { useEffect, useId, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import { api, type UndoPreview } from "../lib/api";
 import { errorText } from "../lib/format";
 
-/** Shared Undo dialog. Used by the Agent checkpoint card and the Dashboard runs table. */
+/** Shared Undo dialog. Used by the Agent page and the Dashboard runs table. */
 export function UndoDialog({
   taskId,
   onClose,

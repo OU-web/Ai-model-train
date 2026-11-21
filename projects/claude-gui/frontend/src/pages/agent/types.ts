@@ -10,8 +10,13 @@ export interface AgentEvent {
     | "tool_denied"
     | "task_completed"
     | "task_failed"
+    | "assistant_delta"
+    | "thinking_delta"
     | "ping";
+  /** Full block text (assistant_text, thinking). */
   content?: string;
+  /** Live chunk text (assistant_delta, thinking_delta). */
+  text?: string;
   tool_name?: string;
   command?: string;
   description?: string;
