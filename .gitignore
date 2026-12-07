@@ -10,3 +10,20 @@ dist/
 projects/*/data/
 logs/
 *.msi
+
+# secrets (never commit)
+secrets.h
+**/src/secrets.h
+
+# local-only files, kept off the public repo
+.claude/settings.local.json
+_work/
+**/_work/
+*.db
+*.exe
+*.rar
+*.docx
+*.jpeg
+projects/claude-gui/projects/
+projects/claude-gui/backend/data/
+projects/claude-gui/test-results/

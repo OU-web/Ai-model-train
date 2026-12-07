@@ -2,8 +2,10 @@
 #include <ESPAsyncWebServer.h>
 #include <Adafruit_TCS34725.h>
 
-const char* ssid = "YOUR_WIFI_SSID";
-const char* password = "YOUR_WIFI_PASSWORD";
+// Wi-Fi credentials live in src/secrets.h (git-ignored). Copy secrets.example.h to secrets.h and fill it in.
+#include "secrets.h"
+const char* ssid = WIFI_SSID;
+const char* password = WIFI_PASSWORD;
 
 AsyncWebServer server(80);
 Adafruit_TCS34725 tcs = Adafruit_TCS34725(TCS34725_INTEGRATIONTIME_24MS, TCS34725_GAIN_16X);
